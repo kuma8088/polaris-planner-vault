@@ -1525,12 +1525,12 @@ class PolarisPlanner extends ObsidianPlugin {
     const data = await this.loadData(), { adapter } = this.app.vault, path = `${this.manifest.dir}/data.json`;
     if (data) return data;
     try { return (await adapter.exists(path)) ? JSON.parse((await adapter.read(path)).replace(/^\uFEFF/, '')) : {}; }
-    catch { this.unread = path; new Notice(`Polaris Plannerの設定のファイル（${path}）を読めませんでした。初めの設定で動かします。元のファイルは、設定を変える前に「data-読めなかった設定.json」に残します`); return {}; }
+    catch { this.unread = path; new Notice(`Polaris Plannerの設定のファイル（${path}）を読めなかったので、初めの設定で動いています。次に設定を変えるとき、元のファイルを「data-読めなかった設定-日時.json」という名前で自動で残します`, 20000); return {}; }
   }
   async saveSettings() {
     if (this.unread) {
-      const { adapter } = this.app.vault, keep = `${this.manifest.dir}/data-読めなかった設定.json`;
-      try { if (!(await adapter.exists(keep))) await adapter.copy(this.unread, keep); } catch (e) { new Notice(`元の設定を残せなかったので、保存しません：${e.message}`); return; }
+      const { adapter } = this.app.vault, keep = `${this.manifest.dir}/data-読めなかった設定-${moment().format('YYYYMMDD-HHmmss')}.json`;
+      try { await adapter.copy(this.unread, keep); } catch (e) { this.tell(`元の設定を残せなかったので、保存しません：${e.message}`); return; }
       this.unread = '';
     }
     await this.saveData(this.settings); this.queue(this.dailyPath(), 0);
