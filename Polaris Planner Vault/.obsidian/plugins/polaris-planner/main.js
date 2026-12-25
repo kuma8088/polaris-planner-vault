@@ -1,5 +1,5 @@
 'use strict';
-const { Plugin: ObsidianPlugin, PluginSettingTab, Setting, Notice, Modal, Keymap, MarkdownRenderChild, moment, normalizePath, getLinkpath, getFrontMatterInfo, parseYaml } = require('obsidian');
+const { Plugin: ObsidianPlugin, PluginSettingTab, Setting, Notice, Modal, Keymap, MarkdownRenderChild, moment, normalizePath, getLinkpath, getFrontMatterInfo, parseYaml, stringifyYaml } = require('obsidian');
 
 const DEFAULTS = {
   sheetFolder: '01_計画', // 1年、四半期、月、週のノート。Periodic Notesのフォルダーと同じ
@@ -1257,7 +1257,7 @@ class Draft extends Compass {
       button.disabled = true;
       const file = this.app.vault.getFileByPath(this.plugin.dailyPath());
       // 押した時点のノートを読み直して、足りない分だけ入れる
-      if (file) await this.app.vault.process(file, text => {
+      if (file) await this.plugin.edit(file, text => {
         const now = this.written(projects, null, readPractice(text).parts.質問型アクション);
         return addQuestions(text, now.chosen.filter(t => !now.map.has(t.id)).map(t => question(t, projects, this.plugin.settings.myName)));
       });
@@ -1448,7 +1448,7 @@ class Settings extends PluginSettingTab {
 
 class PolarisPlanner extends ObsidianPlugin {
   async onload() {
-    this.settings = { ...DEFAULTS, ...(await this.loadData()) };
+    this.settings = { ...DEFAULTS, ...(await this.savedSettings()) };
     this.sheets = new Map(); this.notes = new Map();
     this.addSettingTab(new Settings(this.app, this));
     this.rows = []; this.practice = readPractice('').parts;
@@ -1519,6 +1519,12 @@ class PolarisPlanner extends ObsidianPlugin {
   redrawCalendar() {
     this.app.workspace.trigger('periodic-notes:settings-updated');
     for (const leaf of this.app.workspace.getLeavesOfType('calendar')) leaf.view?.calendar?.$set?.({ displayedMonth: moment() });
+  }
+  // 設定のファイルの先頭にBOM（見えない印）が付くと、Obsidianは読めずに空を返す。そのまま保存すると設定が消えるので、印を外して読み直す
+  async savedSettings() {
+    const data = await this.loadData(), { adapter } = this.app.vault, path = `${this.manifest.dir}/data.json`;
+    if (data) return data;
+    try { return (await adapter.exists(path)) ? JSON.parse((await adapter.read(path)).replace(/^\uFEFF/, '')) : {}; } catch { return {}; }
   }
   async saveSettings() { await this.saveData(this.settings); this.queue(this.dailyPath(), 0); }
 
@@ -1663,12 +1669,12 @@ class PolarisPlanner extends ObsidianPlugin {
         return this.settings.autoMake ? fillSteps(text, sheet.期間) : text;
       };
       const now = await vault.read(sheet.file);
-      if (change(now) !== now) await vault.process(sheet.file, change);
+      if (change(now) !== now) await this.edit(sheet.file, change);
     }
   }
   // 画面の「写す」。押した時点のノートを読み直して、足りない行だけを足す
   async copyGoals(file, goals) {
-    await this.app.vault.process(file, text => { const lines = parseSheet(text).ターゲット.lines; return addGoals(text, goals.filter(g => !lines.some(y => same(g.text, y)))); });
+    await this.edit(file, text => { const lines = parseSheet(text).ターゲット.lines; return addGoals(text, goals.filter(g => !lines.some(y => same(g.text, y)))); });
   }
   inside(key) { return this.app.vault.getMarkdownFiles().filter(f => f.path.startsWith(this.folder(key))); }
   // プロジェクトのノートを作って開く。作れなければ、理由を返す
@@ -1751,7 +1757,7 @@ class PolarisPlanner extends ObsidianPlugin {
   async finish(task, done) {
     if (this.lookingBack()) { this.app.workspace.trigger('polaris-planner:refresh'); return void new Notice('設定の「表示する日付」が過ぎた日なので、完了を変えません。空にすると、今日に戻ります'); }
     if (!task.plain) return this.write(task, fm => (done ? complete(fm, this.today()) : reopen(fm)));
-    await this.app.vault.process(task.file, now => tick(now, this.settings.heading, row => this.keyOf(row, task.file.path) === task.plain, done));
+    await this.edit(task.file, now => tick(now, this.settings.heading, row => this.keyOf(row, task.file.path) === task.plain, done));
   }
 
   // 前にそろっていた状態。端末ごとに持ち、同期しない
@@ -1802,7 +1808,7 @@ class PolarisPlanner extends ObsidianPlugin {
     const even = async (key, done) => { // 選択と予定の行を、同じ状態にそろえる
       const change = now => tick(now, this.settings.heading, row => this.keyOf(row, path) === key, done), was = await vault.read(file);
       if (change(was) === was) return; // 変わらないなら書かない
-      const now = await vault.process(file, change);
+      const now = await this.edit(file, change);
       if (isToday) this.rows = this.rowsIn(now, path);
     };
     const boxes = key => rows.filter(row => row.key === key && row.box), both = key => boxes(key).some(r => r.start === null) && boxes(key).some(r => r.start !== null);
@@ -1846,9 +1852,22 @@ class PolarisPlanner extends ObsidianPlugin {
     this.weekBack(); window.clearTimeout(this.again); for (const timer of this.timers?.values() || []) window.clearTimeout(timer);
   }
 
+  // ノートを書き換える。先頭にBOM（見えない印）があると1行目を読みまちがえるので、外して直し、元のとおりに付けて戻す
+  edit(file, change) { return this.app.vault.process(file, text => (text.startsWith('\uFEFF') ? '\uFEFF' + change(text.slice(1)) : change(text))); }
+  // プロパティを書き換える。BOMがあるノートでは、Obsidianの書き方だと、プロパティの枠が先頭にもう1つできる
+  async props(file, change) {
+    const head = new Uint8Array(await this.app.vault.readBinary(file)).slice(0, 3).join();
+    if (head !== '239,187,191') return this.app.fileManager.processFrontMatter(file, change);
+    await this.edit(file, text => {
+      const info = getFrontMatterInfo(text), fm = (info.exists && parseYaml(info.frontmatter)) || {};
+      change(fm);
+      return (Object.keys(fm).length ? `---\n${stringifyYaml(fm)}---\n` : '') + (info.exists ? text.slice(info.contentStart) : text);
+    });
+  }
+
   // 書く直前のノートを見て決める。2回押しても、手で直した量を上書きしない
   async write(task, change) {
-    try { await this.app.fileManager.processFrontMatter(task.file, change); return true; }
+    try { await this.props(task.file, change); return true; }
     catch (e) { new Notice(`書き込めませんでした：${e.message}`); this.app.workspace.trigger('polaris-planner:refresh'); return false; }
   }
 }
