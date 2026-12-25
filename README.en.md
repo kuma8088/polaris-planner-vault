@@ -70,7 +70,8 @@ Report problems in [Issues](https://github.com/kuma8088/polaris-planner-vault/is
 ## Tested on
 
 - Obsidian 1.16.2 on macOS 27 (Apple silicon)
-- Not tested: Windows, Linux, phones and tablets, and using two devices with sync
+- Obsidian 1.16.2 on Windows 11 (ARM, running in Parallels Desktop on a Mac)
+- Not tested: x64 (Intel or AMD) Windows PCs, using an AI assistant with this vault on Windows, Linux, phones and tablets, and using two devices with sync
 
 ## License
 

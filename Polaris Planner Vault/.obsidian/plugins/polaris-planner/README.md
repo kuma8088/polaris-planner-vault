@@ -6,7 +6,7 @@
 
 ## インストール方法
 
-コミュニティプラグインの一覧には、まだ載っていません。次の手順で、自分でインストールします。もうノートがあるVault（保管庫）に入れるときは、先にバックアップを取ってください。
+Obsidianの公式サイトの[コミュニティプラグインの一覧](https://community.obsidian.md/plugins/polaris-planner)に載っています。Obsidianのアプリで見つからないときは、次の手順で、自分でインストールします。もうノートがあるVault（保管庫）に入れるときは、先にバックアップを取ってください。
 
 1. [リリース](https://github.com/kuma8088/obsidian-polaris-planner/releases)のいちばん新しいバージョンから、`main.js`、`manifest.json`、`styles.css` をダウンロードします。
 2. Obsidianに入れる前に、下の「AIにコードを確かめてもらう」を済ませます。
@@ -69,7 +69,7 @@ AIも見落とすことがあります。結果を見て、使うかどうかを
 
 ## 確かめた環境
 
-macOS 27（Appleシリコン）のObsidian 1.16.2で確かめました。Windows、Linux、iPhone、iPad、Android、2台での同期は、まだ確かめていません。パソコン専用の機能は使っていないので、プラグインをオンにはできますが、動くかは分かりません。
+macOS 27（Appleシリコン）と、Windows 11（ARM版。MacのParallels Desktopで動かしたもの）のObsidian 1.16.2で確かめました。x64（IntelやAMD）のWindowsパソコン、Linux、iPhone、iPad、Android、2台での同期は、まだ確かめていません。パソコン専用の機能は使っていないので、プラグインをオンにはできますが、動くかは分かりません。
 
 ## 使い方
 
