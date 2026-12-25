@@ -1,0 +1,19 @@
+{
+  "types": {
+    "予定日": "date",
+    "期限": "date",
+    "完了日": "date",
+    "今日": "date",
+    "今週 開始": "date",
+    "目安の量": "number",
+    "進んだ量": "number",
+    "全体の量": "number",
+    "始めた時の量": "number",
+    "並び": "number",
+    "今の段階": "number",
+    "案件": "multitext",
+    "つながる先": "multitext",
+    "段階": "multitext",
+    "時刻": "text"
+  }
+}

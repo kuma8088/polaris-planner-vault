@@ -1,0 +1,10 @@
+{
+  "shouldConfirmBeforeCreate": true,
+  "weekStart": "monday",
+  "wordsPerDot": 250,
+  "showWeeklyNote": true,
+  "weeklyNoteFormat": "GGGG/[03_週]/GGGG-[W]WW",
+  "weeklyNoteTemplate": "08_テンプレート/週間",
+  "weeklyNoteFolder": "01_計画",
+  "localeOverride": "system-default"
+}
