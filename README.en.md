@@ -21,7 +21,7 @@ The folder `Polaris Planner Vault` in this repository is the vault you open. It 
 
 You need [Obsidian](https://obsidian.md) 1.15.1 or later on a computer. An AI assistant that can read and write files on your computer is optional. The notes and the home view work without one.
 
-1. Select **Code → Download ZIP** and unzip it somewhere outside your existing vaults.
+1. Select **Code → Download ZIP** and unzip it somewhere outside your existing vaults. On Windows, right-click the ZIP and choose **Extract All**.
 2. **Before opening it in Obsidian**, check the code as described below.
 3. In Obsidian, select **Open folder as vault** and choose the `Polaris Planner Vault` folder inside the unzipped folder.
 4. Obsidian asks whether you trust the author of this vault. Turn on the plugins only if you are satisfied with what you found. If you do not use an AI assistant, choose restricted mode to look around without running the plugins. Close the settings window if it opens.
