@@ -28,7 +28,7 @@ Each `main.js` also bundles the libraries that plugin uses. Their copyright noti
 | `periodic-notes/main.js` | `ccf1a18673693d1036fc7614c3af9d23e5edfe425d1053df81dddcc29b1f8b0e` |
 | `periodic-notes/manifest.json` | `bda29323f75d3b3fcbda489335825b97fe4b574914d04635e9a7e67f2414049c` |
 | `periodic-notes/styles.css` | `613f3985d4c84900ed2e25d8a46efb7b3ace6889fb71217055084084eb146238` |
-| `polaris-planner/main.js` | `b43f422039137e62421a2546a152deb3d74ef431443ee1719487fd4725925233` |
+| `polaris-planner/main.js` | `4b40ef9b45f3b4523f353bf2b18804511f0208cfa787f6941e5ad1c25ade1a73` |
 | `polaris-planner/manifest.json` | `7c6316798886b1c905c5156b88e92e19e80f9f3eb00605aa7d03dea233be8043` |
 | `polaris-planner/styles.css` | `c5830546900041db5308cf4788339888ba543b2bcbac8f2e6d330b4edb8d2d05` |
 | `tasknotes/main.js` | `b68f5a8f2dadf45acf2bd4388828706b4a02d43c4ced1c84324cabc0e4197ad9` |

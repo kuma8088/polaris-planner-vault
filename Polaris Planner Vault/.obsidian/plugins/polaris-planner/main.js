@@ -1442,7 +1442,7 @@ class Settings extends PluginSettingTab {
     new Setting(this.containerEl).setName('週番号をISOにそろえる').setDesc('カレンダーに出る週番号を、週のノートの名前（2027-W02）と合わせます。Obsidian全体で、週が月曜始まりになります。Periodic Notesの週の書式が GGGG-[W]WW のときだけ入れてください。gggg-[W]ww のままだと、ノートの名前が変わることがあります')
       .addToggle(t => t.setValue(this.plugin.settings.isoWeek).onChange(async v => { this.plugin.settings.isoWeek = v; await this.plugin.saveSettings(); this.plugin.weekNumbers(); }));
     text('heading', '予定の見出し', 'デイリーノートの中で、時刻の付いた予定を書く場所');
-    text('date', '表示する日付', '空なら今日。例：2027-01-15。過ぎた日を入れているあいだは見るだけで、タスクの完了は変わりません');
+    text('date', '表示する日付', '空なら今日。例：2027-01-15。見本を見せるための設定です。過ぎた日を入れているあいだは、ノートを自動で作らず、タスクの完了も変えません。先の日を入れると、完了日もその日になります');
   }
 }
 
@@ -1524,9 +1524,17 @@ class PolarisPlanner extends ObsidianPlugin {
   async savedSettings() {
     const data = await this.loadData(), { adapter } = this.app.vault, path = `${this.manifest.dir}/data.json`;
     if (data) return data;
-    try { return (await adapter.exists(path)) ? JSON.parse((await adapter.read(path)).replace(/^\uFEFF/, '')) : {}; } catch { return {}; }
+    try { return (await adapter.exists(path)) ? JSON.parse((await adapter.read(path)).replace(/^\uFEFF/, '')) : {}; }
+    catch { this.unread = path; new Notice(`Polaris Plannerの設定のファイル（${path}）を読めませんでした。初めの設定で動かします。元のファイルは、設定を変える前に「data-読めなかった設定.json」に残します`); return {}; }
   }
-  async saveSettings() { await this.saveData(this.settings); this.queue(this.dailyPath(), 0); }
+  async saveSettings() {
+    if (this.unread) {
+      const { adapter } = this.app.vault, keep = `${this.manifest.dir}/data-読めなかった設定.json`;
+      try { if (!(await adapter.exists(keep))) await adapter.copy(this.unread, keep); } catch (e) { new Notice(`元の設定を残せなかったので、保存しません：${e.message}`); return; }
+      this.unread = '';
+    }
+    await this.saveData(this.settings); this.queue(this.dailyPath(), 0);
+  }
 
   today() {
     return this.fixedDate() || moment().format('YYYY-MM-DD');
@@ -1637,7 +1645,7 @@ class PolarisPlanner extends ObsidianPlugin {
 
   // 足りないノートを作り、上と下をつなぐ。人がホーム、今日のノート、シートを開いたときだけ呼ぶ。続けて開いても、1つずつ順に動かす
   grow(opened = '') {
-    if (!this.settings.autoMake && !this.settings.autoCopy) return Promise.resolve();
+    if ((!this.settings.autoMake && !this.settings.autoCopy) || this.lookingBack()) return Promise.resolve(); // 過ぎた日を見ているあいだは、作らず、書かない
     return this.inLine(() => this.growNow(opened)).catch(e => { console.error('polaris-planner', e); this.tell(`ノートを用意できませんでした：${e.message}`); });
   }
   tell(text) { const told = (this.told ||= new Set()); if (!told.has(text)) { told.add(text); new Notice(text, 10000); } } // 同じ知らせは1回だけ
@@ -1755,7 +1763,7 @@ class PolarisPlanner extends ObsidianPlugin {
   }
   // ホームの「完了」と「元に戻す」。文字だけの仕事は、デイリーノートのチェックを変える
   async finish(task, done) {
-    if (this.lookingBack()) { this.app.workspace.trigger('polaris-planner:refresh'); return void new Notice('設定の「表示する日付」が過ぎた日なので、完了を変えません。空にすると、今日に戻ります'); }
+    if (this.lookingBack()) { this.app.workspace.trigger('polaris-planner:refresh'); return void new Notice('タスクの完了は変えていません。Polaris Plannerの設定の「表示する日付」に、過ぎた日が入っています。空にすると、今日の表示に戻ります'); }
     if (!task.plain) return this.write(task, fm => (done ? complete(fm, this.today()) : reopen(fm)));
     await this.edit(task.file, now => tick(now, this.settings.heading, row => this.keyOf(row, task.file.path) === task.plain, done));
   }
@@ -1809,7 +1817,7 @@ class PolarisPlanner extends ObsidianPlugin {
       const change = now => tick(now, this.settings.heading, row => this.keyOf(row, path) === key, done), was = await vault.read(file);
       if (change(was) === was) return; // 変わらないなら書かない
       const now = await this.edit(file, change);
-      if (isToday) this.rows = this.rowsIn(now, path);
+      if (isToday) this.rows = this.rowsIn(now.replace(/^\uFEFF/, ''), path);
     };
     const boxes = key => rows.filter(row => row.key === key && row.box), both = key => boxes(key).some(r => r.start === null) && boxes(key).some(r => r.start !== null);
     for (const key of new Set(rows.filter(row => row.box).map(row => row.key))) {
