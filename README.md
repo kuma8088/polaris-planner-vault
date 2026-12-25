@@ -26,7 +26,7 @@
 | `AGENTS.md`、`CLAUDE.md` | AIがこのVaultを手伝うときの指示 |
 | `.obsidian/plugins` | 設定済みのプラグイン5つ |
 
-プラグインは、Polaris Planner（EdgeShiftが作ったもの）と、ほかの人が作って公開しているTaskNotes、Periodic Notes、Calendar、Day Plannerです。ほかの人が作ったプラグインは、公開元がGitHubで配っているファイル（リリース）を、中身を変えずに入れています。バージョンとライセンスは [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) にあります。
+プラグインは、[Polaris Planner](https://github.com/kuma8088/obsidian-polaris-planner)（EdgeShiftが作ったもの）と、ほかの人が作って公開しているTaskNotes、Periodic Notes、Calendar、Day Plannerです。ほかの人が作ったプラグインは、公開元がGitHubで配っているファイル（リリース）を、中身を変えずに入れています。バージョンとライセンスは [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) にあります。
 
 ## 入れ方
 

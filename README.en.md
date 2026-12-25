@@ -15,7 +15,7 @@ The folder `Polaris Planner Vault` in this repository is the vault you open. It 
 - `いつもの1日.md`: a sample daily routine to replace with your own
 - `08_テンプレート`: templates for the year, quarter, month, week, day, and project notes
 - `.claude/skills`, `AGENTS.md`, `CLAUDE.md`: instructions for an AI assistant that helps you plan and review
-- `.obsidian/plugins`: five plugins with settings. Polaris Planner is ours. TaskNotes, Periodic Notes, Calendar, and Day Planner are made by other people and included unmodified. See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
+- `.obsidian/plugins`: five plugins with settings. [Polaris Planner](https://github.com/kuma8088/obsidian-polaris-planner) is ours. TaskNotes, Periodic Notes, Calendar, and Day Planner are made by other people and included unmodified. See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
 
 ## Install
 

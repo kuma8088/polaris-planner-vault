@@ -6,7 +6,7 @@ The four third-party plugins are the unmodified files from each project's GitHub
 
 | フォルダー / Folder | 名前 / Name | 版 / Version | 作った人 / Author | ライセンス / License |
 |---|---|---|---|---|
-| `polaris-planner` | Polaris Planner | 0.1.0 | EdgeShift | MIT |
+| `polaris-planner` | [Polaris Planner](https://github.com/kuma8088/obsidian-polaris-planner/releases/tag/0.1.0) | 0.1.0 | EdgeShift | MIT |
 | `tasknotes` | [TaskNotes](https://github.com/callumalpass/tasknotes/releases/tag/5.2.0) | 5.2.0 | Callum Alpass | MIT |
 | `periodic-notes` | [Periodic Notes](https://github.com/liamcain/obsidian-periodic-notes/releases/tag/0.0.17) | 0.0.17 | Liam Cain | MIT |
 | `calendar` | [Calendar](https://github.com/liamcain/obsidian-calendar-plugin/releases/tag/1.5.10) | 1.5.10 | Liam Cain | MIT |
