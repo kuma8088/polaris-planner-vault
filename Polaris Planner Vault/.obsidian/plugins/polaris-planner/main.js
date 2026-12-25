@@ -176,7 +176,7 @@ function parseSheet(text) {
     if (!key) continue;
     raw[key].push(line);
     if (key !== 'ターゲット') continue;
-    const text = line.replace(/^\s*(?:[-*+]|\d+[.)])(?:\s+(?:\[.\]\s*)?|$)/, '').replace(/!\[\[[^\]]*\]\]/g, '').trim();
+    const text = line.replace(/^\s*(?:[-*+]|\d+[.)])(?:\s+(?:\[(?:[ xX]\]|.\](?=\s*\S))\s*)?|$)/, '').replace(/!\[\[[^\]]*\]\]/g, '').trim();
     if (!text || /^(-{3,}|\*{3,})$/.test(text)) continue;
     base ??= depth(line);
     if (depth(line) >= base + 2) continue; // 1行目より字下げした行は、細かい中身
@@ -257,7 +257,7 @@ function section(lines, name) {
   }
   return start < 0 ? null : { start, end: lines.length, deep };
 }
-const BARE = /^\s*(?:(?:[-*+]|\d+[.)])\s*(?:\[.\]\s*)?)?$/, HEAD = /^#{1,6}\s+(.+?)\s*$/; // 空の行と、記号だけの行
+const BARE = /^\s*(?:(?:[-*+]|\d+[.)])\s*(?:\[ \]\s*)?)?$/, HEAD = /^#{1,6}\s+(.+?)\s*$/; // 空の行と、記号だけの行。「- [仮]」や「- [x]」は、人が入れたものなので空と見なさない
 const jp = d => `${Number(d.slice(5, 7))}月${Number(d.slice(8))}日（${'日月火水木金土'[new Date(d + 'T00:00:00Z').getUTCDay()]}）`;
 const trim = rows => { const out = [...rows]; while (out.length && !out[out.length - 1].trim()) out.pop(); return out; };
 // 次の見出しの前と、ノートの終わりに、空の行を1つ残して入れ替える
@@ -268,7 +268,7 @@ function fillSteps(text, name) {
     const at = section(lines, 'リバースプランニング');
     if (!at) return null;
     const names = parseSheet(text).names, body = lines.slice(at.start, at.end).filter(x => !BARE.test(x)), down = [...around(name).down].reverse();
-    if (!body.every(x => /^\s*[-*+]\s*\d+月\d+日(?:（.）)?[：:]\s*$/.test(x))) return null; // 日付だけの行は、前のひな形
+    if (body.length) return null; // 日付だけの行も、人が書いたもの
     return put(lines, at, down.flatMap(x => (realDate(x) ? [`- [[${x}|${jp(x)}]]：`] : [`- [[${x}]]${x.includes('W') ? `（${span7(x)}）` : ''}`, ...(names.length ? names.map(n => `\t- ${n}：`) : ['\t- '])])));
   });
 }
@@ -1442,7 +1442,7 @@ class Settings extends PluginSettingTab {
     new Setting(this.containerEl).setName('週番号をISOにそろえる').setDesc('カレンダーに出る週番号を、週のノートの名前（2027-W02）と合わせます。Obsidian全体で、週が月曜始まりになります。Periodic Notesの週の書式が GGGG-[W]WW のときだけ入れてください。gggg-[W]ww のままだと、ノートの名前が変わることがあります')
       .addToggle(t => t.setValue(this.plugin.settings.isoWeek).onChange(async v => { this.plugin.settings.isoWeek = v; await this.plugin.saveSettings(); this.plugin.weekNumbers(); }));
     text('heading', '予定の見出し', 'デイリーノートの中で、時刻の付いた予定を書く場所');
-    text('date', '表示する日付', '空なら今日。例：2027-01-15');
+    text('date', '表示する日付', '空なら今日。例：2027-01-15。過ぎた日を入れているあいだは見るだけで、タスクの完了は変わりません');
   }
 }
 
@@ -1526,6 +1526,8 @@ class PolarisPlanner extends ObsidianPlugin {
     return this.fixedDate() || moment().format('YYYY-MM-DD');
   }
   fixedDate() { return realDate(this.settings.date) ? this.settings.date : ''; }
+  // 「表示する日付」に過ぎた日を入れているか。そのあいだは見るだけにして、今のタスクを変えない
+  lookingBack() { const d = this.fixedDate(); return !!d && d < moment().format('YYYY-MM-DD'); }
   folder(key) { const p = normalizePath(this.settings[key]); return p === '/' ? '' : p + '/'; } // 「/」はVaultのいちばん上
   cares(path) {
     return (path.startsWith(this.folder('sheetFolder')) && !realDate(path.split('/').pop().replace(/\.md$/, ''))) || path === normalizePath(this.settings.usualPath) || path.startsWith(this.folder('taskFolder')) || path.startsWith(this.folder('projectFolder')) || path.startsWith(this.folder('memoFolder'));
@@ -1747,6 +1749,7 @@ class PolarisPlanner extends ObsidianPlugin {
   }
   // ホームの「完了」と「元に戻す」。文字だけの仕事は、デイリーノートのチェックを変える
   async finish(task, done) {
+    if (this.lookingBack()) { this.app.workspace.trigger('polaris-planner:refresh'); return void new Notice('設定の「表示する日付」が過ぎた日なので、完了を変えません。空にすると、今日に戻ります'); }
     if (!task.plain) return this.write(task, fm => (done ? complete(fm, this.today()) : reopen(fm)));
     await this.app.vault.process(task.file, now => tick(now, this.settings.heading, row => this.keyOf(row, task.file.path) === task.plain, done));
   }
@@ -1795,6 +1798,7 @@ class PolarisPlanner extends ObsidianPlugin {
     if (isToday) { this.rows = rows; this.rowsOf = path; { const now = readPractice(text); this.practice = now.parts; this.asks = !!now.at.質問型アクション; } }
     const date = isToday ? this.today() : path.split('/').pop().slice(0, 10), base = this.memory()[date] || {};
     if (!realDate(date)) return;
+    if (this.lookingBack()) return void (isToday && workspace.trigger('polaris-planner:refresh')); // 過ぎた日を見ているあいだは、チェックもタスクも書き換えない
     const even = async (key, done) => { // 選択と予定の行を、同じ状態にそろえる
       const change = now => tick(now, this.settings.heading, row => this.keyOf(row, path) === key, done), was = await vault.read(file);
       if (change(was) === was) return; // 変わらないなら書かない
@@ -1813,7 +1817,7 @@ class PolarisPlanner extends ObsidianPlugin {
         continue;
       }
       const target = vault.getFileByPath(task), props = target && await this.fresh(target);
-      if (!props || props.recurrence) continue; // 読めないものは触らない。繰り返しはTaskNotesに任せる
+      if (!props || !visible(props) || props.recurrence) continue; // 読めないものと、タスクではないノート（「状態」がない）には触らない。繰り返しはTaskNotesに任せる
       const done = isDone(props), side = winner(line, done, base[key]);
       if (!isToday && !(side === 'line' && line && base[key] === false && !(this.rowsOf === this.dailyPath() && this.rows.some(row => row.task === task)))) continue; // 前の日のノートは、あとから付けた完了だけを写す
       if (side !== 'same' && this.tooMany(key, path)) continue;
