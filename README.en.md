@@ -61,7 +61,9 @@ An AI can miss things. If the answer does not convince you, do not open the vaul
 
 ## Update and stop
 
-Do not copy a new ZIP over the vault you use. It would reset your settings, `ホーム.md`, and `いつもの1日.md`. Replace only `main.js`, `manifest.json`, and `styles.css` in `.obsidian/plugins/polaris-planner`, then restart Obsidian.
+Do not copy a new ZIP over the vault you use. It would reset your settings, `ホーム.md`, and `いつもの1日.md`. Replace only `main.js`, `manifest.json`, and `styles.css` in `.obsidian/plugins/polaris-planner`, then restart Obsidian. Your notes and settings stay as they are.
+
+If you downloaded the vault with version 0.1.0, also turn off one TaskNotes setting: **Settings → TaskNotes → 外観と操作 → チェックボックスの横に変換ボタンを表示** (the convert button next to checkboxes). Pressing that small icon replaces the line and creates a note in the wrong folder. While the setting is on, a red message appears at the top of the home view. It goes away when you turn the setting off and open the home view again.
 
 To stop, turn off Polaris Planner under **Settings → Community plugins**. Your notes stay readable as plain Markdown. Code blocks marked `polaris-planner` remain, and you can delete them.
 

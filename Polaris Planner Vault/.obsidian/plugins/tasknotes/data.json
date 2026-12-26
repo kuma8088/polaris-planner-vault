@@ -80,9 +80,9 @@
   "showPomodoroInStatusBar": true,
   "enableTaskLinkOverlay": false,
   "disableOverlayOnAlias": false,
-  "enableInstantTaskConvert": true,
+  "enableInstantTaskConvert": false,
   "useDefaultsOnInstantConvert": true,
-  "preserveCheckboxOnConvert": false,
+  "preserveCheckboxOnConvert": true,
   "taskModalTabMovesFocus": true,
   "enableNaturalLanguageInput": true,
   "nlpDefaultToScheduled": true,
@@ -131,7 +131,7 @@
     "propertyKey": "",
     "propertyValue": ""
   },
-  "inlineTaskConvertFolder": "{{currentNotePath}}",
+  "inlineTaskConvertFolder": "03_タスク",
   "suggestionDebounceMs": 0,
   "fieldMapping": {
     "id": "id",

@@ -33,7 +33,7 @@
 .plrs-bar { height: 6px; margin: 8px 0 4px; border-radius: 3px; background: var(--background-modifier-border); overflow: hidden; }
 .plrs-bar div { height: 100%; width: var(--plrs-done, 0%); background: var(--interactive-accent); }
 .plrs-chart { margin: 14px 0 8px; }
-.plrs-chart-row { display: grid; grid-template-columns: 5em 1fr 6em; gap: 12px; align-items: center; margin: 6px 0; }
+.plrs-chart-row { display: grid; grid-template-columns: 5em minmax(0, 1fr) 6em; gap: 12px; align-items: center; margin: 6px 0; }
 .plrs-lane { position: relative; height: 22px; background: var(--background-secondary); border-radius: var(--radius-s); }
 .plrs-fill { height: 100%; width: var(--plrs-done, 0%); background: var(--background-modifier-border-hover); border-radius: var(--radius-s); }
 .plrs-fill.is-now { background: var(--text-muted); }
@@ -94,7 +94,14 @@
   .plrs-task { flex-wrap: wrap; gap: 0 12px; }
   .plrs-time { width: 100%; }
   .plrs-row { grid-template-columns: 1fr; gap: 0; }
-  .plrs-chart-row { grid-template-columns: 4em 1fr 5em; gap: 8px; }
+  .plrs-chart-row { grid-template-columns: 4em minmax(0, 1fr) 5em; gap: 8px; }
+}
+/* もっと狭ければ、名前と時間を上に、棒をその下に幅いっぱいで置く */
+@container (max-width: 420px) {
+  .plrs-chart-row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; margin: 10px 0; }
+  .plrs-chart-row .plrs-lane { grid-row: 2; grid-column: 1 / -1; }
+  .plrs-verdict { margin: -4px 0 12px; }
+  .plrs-verdict > div { grid-column: 1 / -1; }
 }
 .plrs-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
 .plrs a.plrs-link.plrs-open { flex: none; color: var(--text-accent); font-size: var(--font-ui-smaller); font-weight: var(--font-normal); }

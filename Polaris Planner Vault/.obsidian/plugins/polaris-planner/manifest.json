@@ -1,7 +1,7 @@
 {
   "id": "polaris-planner",
   "name": "Polaris Planner",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "minAppVersion": "1.15.1",
   "description": "Show today's tasks together with the one-year goal they lead to.",
   "author": "EdgeShift",

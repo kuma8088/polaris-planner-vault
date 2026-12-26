@@ -6,7 +6,7 @@ The four third-party plugins are the unmodified files from each project's GitHub
 
 | フォルダー / Folder | 名前 / Name | 版 / Version | 作った人 / Author | ライセンス / License |
 |---|---|---|---|---|
-| `polaris-planner` | [Polaris Planner](https://github.com/kuma8088/obsidian-polaris-planner/releases/tag/0.1.0) | 0.1.0 | EdgeShift | MIT |
+| `polaris-planner` | [Polaris Planner](https://github.com/kuma8088/obsidian-polaris-planner/releases/tag/0.1.1) | 0.1.1 | EdgeShift | MIT |
 | `tasknotes` | [TaskNotes](https://github.com/callumalpass/tasknotes/releases/tag/5.2.0) | 5.2.0 | Callum Alpass | MIT |
 | `periodic-notes` | [Periodic Notes](https://github.com/liamcain/obsidian-periodic-notes/releases/tag/0.0.17) | 0.0.17 | Liam Cain | MIT |
 | `calendar` | [Calendar](https://github.com/liamcain/obsidian-calendar-plugin/releases/tag/1.5.10) | 1.5.10 | Liam Cain | MIT |
@@ -28,9 +28,9 @@ Each `main.js` also bundles the libraries that plugin uses. Their copyright noti
 | `periodic-notes/main.js` | `ccf1a18673693d1036fc7614c3af9d23e5edfe425d1053df81dddcc29b1f8b0e` |
 | `periodic-notes/manifest.json` | `bda29323f75d3b3fcbda489335825b97fe4b574914d04635e9a7e67f2414049c` |
 | `periodic-notes/styles.css` | `613f3985d4c84900ed2e25d8a46efb7b3ace6889fb71217055084084eb146238` |
-| `polaris-planner/main.js` | `bde457c69749f2fb08d9336d77ac0baeff58a9d558e597fd7fc4d4d9e5ebc2da` |
-| `polaris-planner/manifest.json` | `7c6316798886b1c905c5156b88e92e19e80f9f3eb00605aa7d03dea233be8043` |
-| `polaris-planner/styles.css` | `c5830546900041db5308cf4788339888ba543b2bcbac8f2e6d330b4edb8d2d05` |
+| `polaris-planner/main.js` | `f209465f9ecee3ce600d3095776ed9f13bbe6b278615581daab17714fbafba39` |
+| `polaris-planner/manifest.json` | `c7ad142f5dbb2d3c605fe05e91d88ca04617594b9c362ba1221de3e6f3f64d16` |
+| `polaris-planner/styles.css` | `aa336123bcb5e1865da1121e4fe1a5c9c695ac7c5dc4078091a3799d3cd43c08` |
 | `tasknotes/main.js` | `b68f5a8f2dadf45acf2bd4388828706b4a02d43c4ced1c84324cabc0e4197ad9` |
 | `tasknotes/manifest.json` | `9139d68620bb8b69f62f2a4c41d7ee7b353a0aa0125c18047330e38080f0c062` |
 | `tasknotes/styles.css` | `3c83f5ff8b2f7a772d74ec709e9c346d747e799a7eaa6683fb8d399500973cdf` |

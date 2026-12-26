@@ -446,6 +446,12 @@ function due(task, projects, date) {
   if (!realDate(d)) return '';
   return [d === date ? '今日' : d === plus(date, 1) ? '明日' : nick(d), at === 9999 ? '' : `${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}`].filter(Boolean).join(' ');
 }
+// 繰り返しの仕事の終え方。今回の分を終えると予定日が先に進む。今日のノートで選んでいると行が残るので、次の分を今日終えてしまわないように、次の日を言う
+function repeatHint(task, date, card) {
+  const next = day(task.予定日);
+  if (realDate(next) && next > date) return `繰り返しの仕事です。次は${jp(next)}です。今日の分が終わっていれば、することはありません`;
+  return card ? '繰り返しの仕事です。開いて、名前の左の丸を押すと完了になります' : '繰り返しの仕事です。左の帯の「タスクビューを開く」で、名前の左の丸を押すと完了になります';
+}
 const inHours = n => [n >= 60 && `${Math.floor(n / 60)}時間`, n % 60 && `${Math.round(n % 60)}分`].filter(Boolean).join('');
 // 新しいプロジェクトの名前に、直すところがあれば返す。ノートの名前とリンクに使えない字は断る
 function nameError(name, taken) {
@@ -767,7 +773,7 @@ function pause(row, { projects, tasks, today, before, after, from, to }) {
   return out;
 }
 
-const core = { DEFAULTS, isPlan, addHeads, forget, splitGoal, fillSteps, noTargets, inherit, addGoals, toMake, dayLine, week, parseNote, lastLog, outline, due, nameError, fill, hours, readDays, hoursBetween, finishDate, replan, readSchedule, tick, winner, lineDone, settled, sidesOf, readPractice, matchQuestions, addQuestions, applySchedule, pickToday, question, span, chain, progress, complete, reopen, periods, parseSheet, plan, above, problems, when, past, around, nick, monday, doneThisWeek, visible, realDate, calc, outlook, near, missedReview, missedWeek, periodKeys, weekStart, clockText };
+const core = { DEFAULTS, repeatHint, isPlan, addHeads, forget, splitGoal, fillSteps, noTargets, inherit, addGoals, toMake, dayLine, week, parseNote, lastLog, outline, due, nameError, fill, hours, readDays, hoursBetween, finishDate, replan, readSchedule, tick, winner, lineDone, settled, sidesOf, readPractice, matchQuestions, addQuestions, applySchedule, pickToday, question, span, chain, progress, complete, reopen, periods, parseSheet, plan, above, problems, when, past, around, nick, monday, doneThisWeek, visible, realDate, calc, outlook, near, missedReview, missedWeek, periodKeys, weekStart, clockText };
 
 /* ---- Obsidianの画面 ---- */
 class Home extends MarkdownRenderChild {
@@ -801,7 +807,7 @@ class Home extends MarkdownRenderChild {
     e.preventDefault();
     const picked = this.containerEl.doc.getSelection();
     if (e.detail && !picked.isCollapsed && this.containerEl.contains(picked.anchorNode)) return;
-    this.app.workspace.getLeaf(Keymap.isModEvent(e)).openFile(file);
+    this.plugin.openIn(this.app.workspace.getLeaf(Keymap.isModEvent(e)), file);
   }
   link(parent, text, file, cls = '') {
     const a = parent.createEl('a', { text, cls: `plrs-link ${cls}`, href: '#' });
@@ -831,6 +837,7 @@ class Home extends MarkdownRenderChild {
     const date = (this.date = this.plugin.today()), root = this.containerEl;
     root.empty();
     this.go(root, '今日のノート', () => this.plugin.openDaily(), `${date.slice(0, 4)}年${Number(date.slice(5, 7))}月${Number(date.slice(8))}日（${DAYS[weekday(date)]}）`);
+    if (this.plugin.converts()) root.createEl('p', { text: '仕事や目標の行の右に出る小さな印（タスクノートに変換）は、押さないでください。押すと、行が書き換わり、ノートが別の場所にできることがあります。TaskNotesの設定の「外観と操作」で「チェックボックスの横に変換ボタンを表示」をオフにすると、印とこの知らせが消えます。', cls: 'plrs-note plrs-danger' });
     this.problems(root, problems(this.plugin.sheetList(), date).filter(x => !past(x.sheet.期間, date)));
     this.late(root, late, date);
     if (plan) { this.year(root, plan.年, date); this.relay(root, plan, date); if (plan.年.期間 === date.slice(0, 4)) this.nextYear(root, date); } else this.none(root, date);
@@ -972,7 +979,7 @@ class Home extends MarkdownRenderChild {
       if (!asked) row.createDiv({ text: span(task, projects) || '時刻は未定', cls: 'plrs-time' });
       const body = row.createDiv('plrs-task-body');
       this.link(body.createDiv(), asked ? this.ask(task, projects) : title(task), task.file, 'plrs-question');
-      if (task.recurrence) body.createDiv({ text: '繰り返しの仕事です。開いて、TaskNotesで完了にします', cls: 'plrs-sub' });
+      if (task.recurrence) body.createDiv({ text: repeatHint(task, date, this.plugin.hasCard()), cls: 'plrs-sub' });
       this.leads(body, chain(plan, projects[task.project]?.カテゴリー));
       this.doneButton(row, task);
     }
@@ -988,7 +995,7 @@ class Home extends MarkdownRenderChild {
   doneButton(row, task) {
     const button = row.createEl('button', { text: task.recurrence ? '開く' : '完了', attr: { 'aria-label': task.recurrence ? `${title(task)}を開く` : `${title(task)}を完了にする` } });
     button.onclick = () => {
-      if (task.recurrence) return this.app.workspace.getLeaf(false).openFile(task.file);
+      if (task.recurrence) return this.plugin.openIn(this.app.workspace.getLeaf(false), task.file);
       button.disabled = true;
       this.plugin.finish(task, true);
     };
@@ -1500,6 +1507,11 @@ class PolarisPlanner extends ObsidianPlugin {
       view.setState({ ...view.getState(), mode: to }, { history: false }).finally(() => { now.moving = false; });
     }
   }
+  // ホームから移る先を、初めから元の表示で開く。閲覧で開いてから切り替えると、TaskNotesがタスクのノートの上に枠（完了の丸）を出さない
+  openIn(leaf, file) {
+    const was = this.modes.get(leaf), home = was?.path === normalizePath(this.settings.homePath) && was.mode === 'preview' && file.path !== was.path;
+    return leaf.openFile(file, home ? { state: { mode: was.back } } : undefined);
+  }
   // ノートの名前（GGGG-[W]WW）はISOの週で数える。日本語の表示では年によって週番号が1つずれるので、カレンダーの番号も同じ数え方にそろえる
   weekNumbers() {
     const locale = moment.localeData(), now = { dow: locale.firstDayOfWeek(), doy: locale.firstDayOfYear() };
@@ -1627,8 +1639,18 @@ class PolarisPlanner extends ObsidianPlugin {
     const name = getLinkpath(link);
     await this.loadSheets();
     const from = this.sheetList().find(x => x.file.path === source);
-    if (!from || !this.inPlan(from)) return true;
+    if (!from && PERIOD.test(name) && await this.ownDay(source)) { // 日のノートの頭にある、週のノートへのリンク
+      const year = around(name).up.at(-1) || name;
+      if (!this.hasYear(year)) { new Notice(`1年のノート「${year}」がないので、「${name}」は作りませんでした。今日の仕事は、このノートにそのまま書けます`, 10000); return false; }
+    } else if (!from || !this.inPlan(from)) return true;
     try { await this.inLine(() => this.named(name) || this.makeNote(name)); return true; } catch (e) { new Notice(`「${name}」を作れませんでした：${e.message}`, 10000); return false; } // 作れないときは、空のノートも作らせない
+  }
+  // このプラグインの日のノートか。前からある、ほかの人の日記のリンクには手を出さない
+  async ownDay(path) {
+    const name = String(path || '').split('/').pop().replace(/\.md$/, ''), file = realDate(name) && path === this.dailyPath(name) && this.app.vault.getFileByPath(path);
+    if (!file) return false;
+    try { return /^```polaris-planner[ \t]*\r?\n[ \t]*今日[ \t]*\r?\n```/m.test(await this.app.vault.cachedRead(file)); }
+    catch { return true; } // 読めないときは、空のノートを作らせないほうへ倒す
   }
   // 消したノートの名前を、この端末に控える。自動では作り直さない。名前を変えたときも同じ
   gone() { return this.app.loadLocalStorage('polaris-planner-gone') || []; }
@@ -1766,6 +1788,16 @@ class PolarisPlanner extends ObsidianPlugin {
     if (this.lookingBack()) { this.app.workspace.trigger('polaris-planner:refresh'); return void new Notice('タスクの完了は変えていません。Polaris Plannerの設定の「表示する日付」に、過ぎた日が入っています。空にすると、今日の表示に戻ります'); }
     if (!task.plain) return this.write(task, fm => (done ? complete(fm, this.today()) : reopen(fm)));
     await this.edit(task.file, now => tick(now, this.settings.heading, row => this.keyOf(row, task.file.path) === task.plain, done));
+  }
+
+  // TaskNotesが、タスクのノートの上に、完了の丸が付いた枠を出す設定か
+  hasCard() { const s = this.app.plugins?.plugins?.tasknotes?.settings; return !!s && s.showTaskCardInNote !== false; }
+  // TaskNotesが行の右に出す「タスクノートに変換」の印を、押すと行がこわれる設定のままか
+  converts() {
+    const s = this.app.plugins?.plugins?.tasknotes?.settings;
+    if (!s?.enableInstantTaskConvert) return false;
+    const to = `${normalizePath(String(s.inlineTaskConvertFolder || '').trim() || String(s.tasksFolder || ''))}/`;
+    return !(s.preserveCheckboxOnConvert && to.startsWith(this.folder('taskFolder')));
   }
 
   // 前にそろっていた状態。端末ごとに持ち、同期しない
