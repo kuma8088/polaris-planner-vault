@@ -61,7 +61,7 @@ An AI can miss things. If the answer does not convince you, do not open the vaul
 
 ## Update and stop
 
-Do not copy a new ZIP over the vault you use. It would reset your settings, `ホーム.md`, and `いつもの1日.md`. Replace only `main.js`, `manifest.json`, and `styles.css` in `.obsidian/plugins/polaris-planner`, then restart Obsidian. Your notes and settings stay as they are.
+Do not copy a new ZIP over the vault you use. It would reset your settings, `ホーム.md`, and `いつもの1日.md`. First copy your vault folder as a backup. Then replace only `main.js`, `manifest.json`, and `styles.css` in `.obsidian/plugins/polaris-planner`, then restart Obsidian. Your notes and settings stay as they are.
 
 If you downloaded the vault with version 0.1.0, also turn off one TaskNotes setting: **Settings → TaskNotes → 外観と操作 → チェックボックスの横に変換ボタンを表示** (the convert button next to checkboxes). Pressing that small icon replaces the line and creates a note in the wrong folder. While the setting is on, a red message appears at the top of the home view. It goes away when you turn the setting off and open the home view again.
 
@@ -71,9 +71,9 @@ Report problems in [Issues](https://github.com/kuma8088/polaris-planner-vault/is
 
 ## Tested on
 
-- Obsidian 1.16.2 on macOS 27 (Apple silicon)
-- Obsidian 1.16.2 on Windows 11 (ARM, running in Parallels Desktop on a Mac)
-- Not tested: x64 (Intel or AMD) Windows PCs, using an AI assistant with this vault on Windows, Linux, phones and tablets, and using two devices with sync
+- Version 0.1.0: Obsidian 1.16.2 on macOS 27 (Apple silicon) and on Windows 11 (ARM, running in Parallels Desktop on a Mac)
+- The changes in 0.1.1: only Obsidian 1.16.2 for Linux, running in Docker on a Mac
+- Not tested: x64 (Intel or AMD) Windows PCs, using an AI assistant with this vault on Windows, regular Linux PCs, phones and tablets, and using two devices with sync
 
 ## License
 

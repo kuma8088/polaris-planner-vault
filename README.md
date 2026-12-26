@@ -84,12 +84,13 @@ Obsidian本体は、アプリの更新を調べるときなどに通信します
 
 ## 確かめた環境
 
-- 確かめた：macOS 27（Appleシリコン）と、Windows 11（ARM版。MacのParallels Desktopで動かしたもの）のObsidian 1.16.2
-- 確かめていない：x64（IntelやAMD）のWindowsパソコン、WindowsでAIに手伝ってもらうこと、Linux、スマホ、端末2台での同期
+- 0.1.0で確かめた：macOS 27（Appleシリコン）と、Windows 11（ARM版。MacのParallels Desktopで動かしたもの）のObsidian 1.16.2
+- 0.1.1で変えた所を確かめた：Linux版のObsidian 1.16.2（Macの中のDockerで動かしたもの）だけ
+- 確かめていない：x64（IntelやAMD）のWindowsパソコン、WindowsでAIに手伝ってもらうこと、ふつうのLinuxパソコン、スマホ、端末2台での同期
 
 ## 新しいバージョンにするとき
 
-このVaultのZIPを、使っているVaultに上書きしないでください。設定と、自分で書き換えた `ホーム.md` や `いつもの1日.md` が、配ったときの状態に戻ってしまいます。入れ替えるのは、`.obsidian/plugins/polaris-planner` の中の `main.js`、`manifest.json`、`styles.css` の3つだけです。新しいZIPの中の、同じ名前のファイルを使います。入れ替えたら、Obsidianを再起動します。書いたノートと設定は、そのまま残ります。
+このVaultのZIPを、使っているVaultに上書きしないでください。設定と、自分で書き換えた `ホーム.md` や `いつもの1日.md` が、配ったときの状態に戻ってしまいます。先に、今のVaultのフォルダーをコピーして控えを取ります。入れ替えるのは、`.obsidian/plugins/polaris-planner` の中の `main.js`、`manifest.json`、`styles.css` の3つだけです。新しいZIPの中の、同じ名前のファイルを使います。入れ替えたら、Obsidianを再起動します。書いたノートと設定は、そのまま残ります。
 
 2026年12月に0.1.0の入ったVaultをダウンロードした人は、TaskNotesの設定も1か所変えてください。仕事や目標の行の右に出る小さな印を押すと、行が書き換わり、ノートが別の場所にできるためです。
 
