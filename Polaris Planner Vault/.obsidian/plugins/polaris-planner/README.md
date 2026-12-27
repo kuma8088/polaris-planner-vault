@@ -71,7 +71,7 @@ AIも見落とすことがあります。結果を見て、使うかどうかを
 
 ## 確かめた環境
 
-0.1.0は、macOS 27（Appleシリコン）と、Windows 11（ARM版。MacのParallels Desktopで動かしたもの）のObsidian 1.16.2で確かめました。0.1.1で変えた所は、Linux版のObsidian 1.16.2（Macの中のDockerで動かしたもの）だけで確かめました。x64（IntelやAMD）のWindowsパソコン、ふつうのLinuxパソコン、iPhone、iPad、Android、2台での同期は、まだ確かめていません。パソコン専用の機能は使っていないので、プラグインをオンにはできますが、動くかは分かりません。
+macOS 27（Appleシリコン）と、Windows 11（ARM版。MacのParallels Desktopで動かしたもの）のObsidian 1.16.2で確かめました。x64（IntelやAMD）のWindowsパソコン、ふつうのLinuxパソコン、iPhone、iPad、Android、2台での同期は、まだ確かめていません。パソコン専用の機能は使っていないので、プラグインをオンにはできますが、動くかは分かりません。
 
 ## 使い方
 
