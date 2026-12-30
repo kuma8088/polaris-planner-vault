@@ -71,7 +71,7 @@ AIも見落とすことがあります。結果を見て、使うかどうかを
 
 ## 確かめた環境
 
-macOS 27（Appleシリコン）と、Windows 11（ARM版。MacのParallels Desktopで動かしたもの）のObsidian 1.16.2で確かめました。ただし、0.1.2で変えた所は、予定の並びと完了をmacOSで、ほかをDockerの中のLinux版で確かめました。Windowsではまだです。x64（IntelやAMD）のWindowsパソコン、ふつうのLinuxパソコン、iPhone、iPad、Android、2台での同期は、まだ確かめていません。パソコン専用の機能は使っていないので、プラグインをオンにはできますが、動くかは分かりません。
+macOS 27（Appleシリコン）と、Windows 11（ARM版。MacのParallels Desktopで動かしたもの）のObsidian 1.16.2で確かめました。ただし、0.1.2で変えた所は、予定の並びと完了をmacOSとWindowsで、実践設定シートが出る場所をWindowsで、ほかをDockerの中のLinux版で確かめました。x64（IntelやAMD）のWindowsパソコン、ふつうのLinuxパソコン、iPhone、iPad、Android、2台での同期は、まだ確かめていません。パソコン専用の機能は使っていないので、プラグインをオンにはできますが、動くかは分かりません。
 
 ## 使い方
 

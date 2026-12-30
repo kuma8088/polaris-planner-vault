@@ -85,7 +85,7 @@ Obsidian本体は、アプリの更新を調べるときなどに通信します
 ## 確かめた環境
 
 - 確かめた：macOS 27（Appleシリコン）と、Windows 11（ARM版。MacのParallels Desktopで動かしたもの）のObsidian 1.16.2
-- 確かめていない：0.1.2で変えた所をWindowsで使うこと、x64（IntelやAMD）のWindowsパソコン、WindowsでAIに手伝ってもらうこと、ふつうのLinuxパソコン、スマホ、端末2台での同期
+- 確かめていない：x64（IntelやAMD）のWindowsパソコン、WindowsでAIに手伝ってもらうこと、ふつうのLinuxパソコン、スマホ、端末2台での同期
 
 ## 新しいバージョンにするとき
 
