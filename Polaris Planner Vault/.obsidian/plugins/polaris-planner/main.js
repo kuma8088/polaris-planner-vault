@@ -154,14 +154,16 @@ function splitGoal(text, names) {
 const LABEL_ONLY = /^([^：:]+)[：:]$/; // 「仕事：」だけで、まだ中身がない
 const label = v => String(v ?? '').normalize('NFKC').trim(); // 見出しとカテゴリーを比べるとき、全角と半角の違いを見ない
 const depth = line => [...line.match(/^\s*/)[0]].reduce((n, c) => n + (c === '\t' ? 4 : c === '　' ? 2 : 1), 0); // 字下げの深さ
+// 引用と囲み（> [!NOTE] 題）の記号を外し、題と中身だけにする。字下げは残す
+const unquote = line => line.replace(/^(\s*)(?:> ?)+(?:\[![^\]]+\][+-]?\s*)?/, '$1');
 function parseSheet(text) {
   const body = String(text).replace(/^---\n[\s\S]*?\n---(\n|$)/, '').split('\n'), raw = {};
   const groups = []; // ターゲットの中の見出し（仕事、勉強など）ごとに分ける
   let key = '', deep = 0, fence = false, base = null, flat = false;
-  for (const line of body) {
-    if (/^\s*(```|~~~)/.test(line)) { fence = !fence; continue; }
+  for (const raw1 of body) {
+    if (/^\s*(```|~~~)/.test(raw1)) { fence = !fence; continue; }
     if (fence) continue;
-    const h = line.match(/^(#{1,6})(\s*)(.+?)\s*$/);
+    const h = raw1.match(/^(#{1,6})(\s*)(.+?)\s*$/), line = unquote(raw1);
     if (h) {
       const name = partName(h[3]);
       if (PARTS.includes(name)) { key = name; deep = h[1].length; raw[key] ||= []; continue; }
@@ -773,7 +775,194 @@ function pause(row, { projects, tasks, today, before, after, from, to }) {
   return out;
 }
 
-const core = { DEFAULTS, repeatHint, isPlan, addHeads, forget, splitGoal, fillSteps, noTargets, inherit, addGoals, toMake, dayLine, week, parseNote, lastLog, outline, due, nameError, fill, hours, readDays, hoursBetween, finishDate, replan, readSchedule, tick, winner, lineDone, settled, sidesOf, readPractice, matchQuestions, addQuestions, applySchedule, pickToday, question, span, chain, progress, complete, reopen, periods, parseSheet, plan, above, problems, when, past, around, nick, monday, doneThisWeek, visible, realDate, calc, outlook, near, missedReview, missedWeek, periodKeys, weekStart, clockText };
+/* 前からデイリーノートに書いてある予定を読む。タスクのノートへのリンクがなくてもよい。上の計算とは別で、ここの行は this.rows に混ぜない（選択と予定をそろえる仕組みに書き換えられるため） */
+// 時刻の形は Day Planner と同じ：9:00、9.30、9:00 am、930pm。Day Planner が読まない「〜」「から」の終わりと、9am も読む
+const HM = '(?:(\\d{1,2})(?:[:：.]?([0-5]\\d))?\\s?([ap])m(?!\\w)|([0-2]?\\d)[:：.]([0-5]\\d)(?![\\d:：]|\\.\\d))';
+const SLOT = new RegExp(`${HM}(?:\\s*(?:[-–—〜～~]|から)\\s*${HM}(?:まで)?)?`, 'i');
+const SOFT = /^\s*(?:まで|より|から|以降|以内|ごろ|頃|過ぎ|前に|に(?!ん)|の(?!り)|は(?!が|み)|を|へ)/; // 「12/30 の」「16:59 までに」。時刻や日付が文の一部で、予定の始まりではない
+const ALL = '*'; // 見出しの設定がこれなら、ノート全体から読む
+// 「先の予定」「明日」「明日に回したもの」「12/29（火）」のように、名前全体が今日より先を指すときだけ。「来年の目標づくり」「明日の準備」は今日の仕事
+const LATER = /^(?:(?:この)?先の(?:予定|こと)|今後(?:の(?:予定|こと))?|(?:明日|あした|翌日|明後日|あさって|来週|再来週|来月|来年|後日|いつか)(?:以降)?(?:の(?:予定|こと|タスク|用事|仕事)|[にへ](?:回|まわ|送|延ば|移)(?:した|す|った|る)(?:もの|こと|予定|タスク|仕事)?|(?:やる|する)(?:こと|もの)?)?|tomorrow(?:'s (?:plan|tasks|schedule))?|upcoming|later|someday|next (?:week|month))$/i;
+const later = (text, date) => { const name = label(text).replace(/[*_`=~#]/g, '').replace(/^[^\p{L}\p{N}]+/u, '').replace(/\s*\([^()]*\)(?=\s*:?\s*$)/, '').replace(/[\s:]+$/, ''); return LATER.test(name) || otherDay(name.replace(/\s*の予定$/, ''), date); };
+const wall = (h, m, ap, h24, m24) => (ap ? (+h % 12) * 60 + (+m || 0) + (/p/i.test(ap) ? 720 : 0) : +h24 * 60 + +m24);
+const wallText = (n, ap) => (ap ? `${Math.floor(n / 60) % 12 || 12}:${String(n % 60).padStart(2, '0')} ${n % 1440 < 720 ? 'am' : 'pm'}` : `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`);
+const LEAD = /^(?:#[^\s#]+\s+|\*\*|__|==|[\p{Extended_Pictographic}\uFE0F]+\s*)*/u; // 時刻の前に置く、タグ、飾り、絵文字
+// 行の文から時刻を読む。頭になければ、文の中の「10:00 - 11:00」も読む（Day Planner と同じ）
+function readSlot(text) {
+  const lead = text.match(LEAD)[0], m = text.slice(lead.length).match(new RegExp(`^${SLOT.source}`, 'i'));
+  const slot = (x, over) => { const start = wall(...x.slice(1, 6)), end = x[6] || x[9] ? wall(...x.slice(6, 11)) : null; return start < 1800 ? { start, minutes: end === null ? null : (end - start + 2880) % 1440, clock: [wallText(start, x[3]), end === null ? '' : wallText(end, x[8])].filter(Boolean).join(' – '), ...over } : null; };
+  if (m) { // head は、時刻で始まる行の印
+    const rest = text.slice(lead.length + m[0].length), soft = SOFT.test(rest);
+    if (/^[\s|｜:：、,*_=）)–—-]|^$/.test(rest) || soft || /[^\x00-\x7f]/.test(rest[0])) return slot(m, { rest: soft ? text : `${lead.replace(/\*\*|__|==/g, '')}${rest.replace(/^(?:\*\*|__|==)?[\s|｜:：、,–—-]*/, '')}`, soft, head: true });
+  }
+  const seen = text.replace(/\]\([^)]*\)|\[\[[^\]]*\]\]|`[^`]*`|https?:\S+/g, x => ' '.repeat(x.length)); // リンクの中の数字は見ない
+  for (const x of seen.matchAll(new RegExp(`(?<![\\d:：.\\w/-])${SLOT.source}`, 'gi'))) {
+    const range = x[6] || x[9], after = seen.slice(x.index + x[0].length);
+    if (SOFT.test(after) || (!range && !x[3] && !/[:：]/.test(x[0])) || /\d[/月-]\d{1,2}日?(?:\s*[（(][^）)]*[）)])?\s*$/.test(seen.slice(0, x.index))) continue; // 「16:59 までに」「12/30 10:00」は、今日のその時刻ではない
+    return slot(x, { rest: text, soft: !range, head: /^(?:午前|午後|[\s(（[*_])*$/.test(seen.slice(0, x.index)) });
+  }
+  return null;
+}
+// 行の頭に、今日より先の日付があるか。「12/30 レンタカーで行く」は先の日、「12/30 のレンタカーを予約する」は今日すること
+function otherDay(text, date) {
+  const planned = text.match(/(?:[⏳⌛🛫]\uFE0F?\s*|[[(](?:scheduled|start)\s*::\s*)(\d{4}-\d{2}-\d{2})/u);
+  if (planned) return planned[1] > date;
+  const t = text.slice(text.match(LEAD)[0].length);
+  if (/^(?:明日|明後日|あさって|来週|来月|tomorrow)(?=[\s：:、]|\d)/i.test(t)) return true;
+  const m = t.match(/^(?:(\d{4})[-/年](?=\d))?(\d{1,2})([-/月])(\d{1,2})日?(\s*[（(][日月火水木金土][^）)]*[）)])?(?=[\s：:〜～]|$|\d{1,2}[:：]\d)/);
+  if (!m || (m[3] === '-' && !m[1]) || (!m[5] && SOFT.test(t.slice(m[0].length)))) return false; // 「2-3 ページ」は日付ではない
+  const on = y => `${y}-${m[2].padStart(2, '0')}-${m[4].padStart(2, '0')}`, near = on(date.slice(0, 4)), at = m[1] ? on(m[1]) : realDate(near) && (Date.parse(date) - Date.parse(near)) / 864e5 > 180 ? on(+date.slice(0, 4) + 1) : near;
+  if (!realDate(at) || at <= date) return false;
+  // 「1/2 ページ目」「3/4 終わらせる」は割合。年、月、曜日、時刻がなく、日が10までなら、2週間のうちの日付だけを読む
+  const sure = m[1] || m[3] === '月' || m[5] || +m[4] > 10 || /^(?:$|\s*(?:[〜～]|\d{1,2}[:：]\d))/.test(t.slice(m[0].length));
+  return !!sure || ((Date.parse(at) - Date.parse(date)) / 864e5 <= 14 && !/^\s*(?:ページ|章|問|回|冊|本|枚|個|件|人|杯|時|分|割|終|進|済|くらい|ぐらい|ほど|だけ|of\b|pages?\b|done\b)/i.test(t.slice(m[0].length)));
+}
+const MARK = /^([\s>]*(?:[-*+]|\d+[.)])\s+)\[(.)\]/, unmark = raw => raw.replace(/\r$/, '').replace(MARK, '$1[ ]');
+// 1行ずつ、今いる見出しと一緒に渡す。コードブロックとプロパティ、%% の中は渡さない
+function eachLine(text, visit) {
+  let fence = '', note = false, top = /^\uFEFF?---\s*$/.test(text.split('\n', 1)[0].replace('\r', ''));
+  text.split('\n').forEach((line, i) => {
+    const raw = line.replace(/\r$/, '');
+    if (top) { if (i && /^---\s*$/.test(raw)) top = false; return; }
+    const f = raw.match(/^[\s>]*(`{3,}|~{3,})/);
+    if (fence) { if (f && f[1][0] === fence[0] && f[1].length >= fence.length) fence = ''; return; }
+    if (f) { fence = f[1]; return; }
+    const marks = (raw.match(/%%/g) || []).length;
+    if (note || (marks && /^\s*%%/.test(raw))) { if (marks % 2) note = !note; return; }
+    visit(raw, i, raw.match(/^(#{1,6})\s+(.*?)\s*$/));
+  });
+}
+// その行の上にある、いちばん近い見出しか、まとまりの名前
+const headAbove = (lines, i) => { while (--i >= 0) if (/^\S/.test(lines[i]) && !/^(?:[-*+>]|\d+[.)])\s/.test(lines[i])) return lines[i].trim(); return ''; };
+// 見出しの下の予定。チェックのある行と、時刻で始まる行を読む。later は、今日より先の行
+// どちらでもない行は、タスクのノートへのリンクがあるときだけ、時間なしの予定（bare）として読む。リンク先は linked が調べる
+function readAgenda(text, heading, date, linked = () => null) {
+  const out = [], count = new Map(), above = [], all = heading === ALL;
+  const lines = text.split('\n');
+  let inside = all, level = 0, far = 0, group = false, blankLine = true;
+  for (const raw of text.split('\n')) { const k = unmark(raw); count.set(k, (count.get(k) || 0) + 1); }
+  const nth = new Map(), at = text.split('\n').map(raw => { const k = unmark(raw), n = nth.get(k) || 0; nth.set(k, n + 1); return n; });
+  eachLine(text, (raw, line, h) => {
+    if (h) {
+      const deep = h[1].length;
+      above.length = 0; group = false; blankLine = true;
+      if (!all && h[2] === heading) { inside = true; level = deep; far = 0; return; }
+      if (!all && inside && deep <= level) inside = false;
+      if (far && deep <= far) far = 0;
+      if (inside && !far && later(h[2], date)) far = deep;
+      return;
+    }
+    if (!inside) return;
+    if (!raw.trim()) { blankLine = true; return; }
+    const m = raw.match(/^([\s>]*)(?:[-*+]|\d+[.)])\s+(?:\[(.)\](?!\()\s*)?(.*)$/);
+    if (!m) { // 「先の予定」のような1行は、下の行のまとまりの名前。区切りの線でも、まとまりが終わる
+      if (/^\S/.test(raw) && !/^[|>]/.test(raw) && (blankLine || later(raw, date) || /^-{3,}$/.test(raw))) { group = later(raw, date); above.length = 0; }
+      return void (blankLine = false);
+    }
+    blankLine = false;
+    const mark = m[2], body = m[3].trim(), d = depth(m[1].replace(/>\s?/g, ''));
+    while (above.length && above[above.length - 1].depth >= d) above.pop();
+    const up = above[above.length - 1], read = readSlot(body), slot = mark === undefined && !read?.head ? null : read; // チェックのない行の、文の途中の時刻は読まない
+    const row = { line, raw, n: at[line], of: count.get(unmark(raw)), head: headAbove(lines, line), depth: d, box: mark === ' ' || mark === 'x' || mark === 'X', done: mark === 'x' || mark === 'X', start: slot ? slot.start : null, minutes: slot ? slot.minutes : null, clock: slot ? slot.clock : '', text: slot ? slot.rest : body, later: !!far || group || !!up?.row.later || otherDay(body, date), kids: [], again: /🔁|[[(]repeat\s*::/u.test(body) };
+    const to = mark === undefined && !slot && !up && body ? linked(body) : null;
+    if (to) { row.bare = to.path; row.done = to.done; }
+    const kept = body && !/^[-><]$/.test(mark || '') && (mark !== undefined || to || (slot && !(up && slot.soft)));
+    above.push({ depth: d, row: kept && !to ? row : up?.row || { later: row.later } });
+    if (!kept || !shorten(row.text)) return;
+    const link = body.match(/\[\[([^\]|#]+)[^\]]*\]\]/);
+    row.link = link ? link[1].trim() : '';
+    // 時刻のない子の行は、上の行の中に出す。上がもう終わっていれば、残った仕事として別に出す
+    if (slot === null && up?.row.kids && (!up.row.done || row.done)) up.row.kids.push(row); else out.push(row);
+  });
+  return out;
+}
+// 設定の見出しがノートにあれば、その文字のまま返す。「Today（リモート）」「📌 Today」も同じ見出しとして読む
+const headKey = v => label(v).replace(/[*_`=~]/g, '').replace(/\s*\([^)]*\)\s*$/, '').replace(/^[^\p{L}\p{N}]+/u, '').replace(/[\s:]+$/, '').toLowerCase();
+function findHeading(text, wanted) {
+  if (wanted === ALL) return ALL;
+  const heads = []; eachLine(text, (raw, i, h) => { if (h) heads.push(h[2]); });
+  return heads.find(x => x === wanted) ?? heads.find(x => headKey(x) && headKey(x) === headKey(wanted)) ?? '';
+}
+// 候補の見出しのうち、予定が書いてある最初のもの。なければ、タスクへのリンクの行がある最初のもの。どれも空なら、ノートにある最初のもの
+function pickHeading(text, wanted, date, linked) {
+  const have = [...new Set(wanted.map(x => findHeading(text, x)).filter(Boolean))];
+  return have.find(x => readAgenda(text, x, date).length) || (linked && have.find(x => readAgenda(text, x, date, linked).length)) || have[0] || '';
+}
+// 予定らしい行がある見出し。時刻のある行が多い順
+function offers(text, date) {
+  const heads = new Map(); let now = '', skip = 0;
+  eachLine(text, (raw, i, h) => {
+    if (h) { const d = h[1].length; if (skip && d <= skip) skip = 0; if (!skip && (practiceKey(h[2]) || later(h[2], date))) skip = d; now = h[2]; }
+    if (!skip && !heads.has(now)) heads.set(now, 0);
+  });
+  return [...heads.keys()].map(name => { const rows = readAgenda(name ? text : text.replace(/^#{1,6}\s[\s\S]*/m, ''), name || ALL, date).filter(x => !x.later); return { name: name || ALL, timed: rows.filter(x => x.start !== null).length, count: rows.length, boxes: rows.filter(x => x.box).length, key: rows.map(x => x.line).join() }; })
+    .filter((x, i, all) => x.count && !all.slice(i + 1).some(y => y.key === x.key)) // 上の見出しと下の見出しで同じ行なら、下だけを出す
+    .sort((a, b) => b.timed - a.timed || (a.timed ? a.count - b.count : b.count - a.count));
+}
+// 1行のチェックだけを変える。書く直前の文で「同じ文の何番目か」を数え、数が変わっていれば触らない（null）
+function tickRow(text, row, done) {
+  const lines = text.split('\n'), same = lines.flatMap((x, i) => (unmark(x) === unmark(row.raw) ? [i] : [])), i = same[row.n];
+  if (same.length !== row.of || i === undefined || (row.of > 1 && headAbove(lines, i) !== row.head)) return null;
+  const mark = lines[i].match(MARK)?.[2];
+  if (!/^[ xX]$/.test(mark || '')) return null;
+  if ((mark !== ' ') !== done) lines[i] = lines[i].replace(MARK, `$1[${done ? 'x' : ' '}]`);
+  return lines.join('\n');
+}
+// 画面に出す文。リンクは名前だけ、タグと、Tasks が行の終わりに付ける印は外す
+function words(text) {
+  const link = '(?:!?\\[\\[[^\\]]*\\]\\]|\\[[^\\]]*\\]\\([^)]*\\))';
+  return text.replace(/\[\s*(?:→|⇒)[^\]]*\]\([^)]*\)/g, '').replace(new RegExp(`\\s*(?:→|⇒)\\s*${link}(?:\\s*[、,]?\\s*${link})*\\s*$`, 'u'), '')
+    .replace(/!\[\[[^\]]*\]\]/g, '').replace(/\[\[(?:[^\]|]+\|)?([^\]]+)\]\]/g, (_, name) => name.split('/').pop()).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[⏳⌛📅🛫➕✅❌]\uFE0F?\s*\d{4}-\d{2}-\d{2}|[🔺⏫🔼🔽⏬]\uFE0F?|🔁[^⏳📅🛫➕✅❌🔺⏫🔼🔽⏬🏁🆔⛔#]*|🏁\s*\w+|(?:🆔|⛔)\s*[\w,-]+/gu, '').replace(/[[(][a-zA-Z]\w*\s*::[^\])]*[\])]/g, '')
+    .replace(/(^|[\s（(）)])#[\p{L}\p{N}_/-]+/gu, '$1').replace(/\s\^[\w-]+$/, '').replace(/\*\*|__|~~|==|`/g, '').replace(/（\s*）|\(\s*\)/g, '').replace(/\s+([（）、。：])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+}
+const wide = s => [...s].reduce((n, c) => n + (/[\x00-\xff]/.test(c) ? 0.5 : 1), 0);
+// 長い行を、かっこの補足、2つめの文、コロンの後ろの順に外して短くする。語の途中では切らない
+function shorten(text) {
+  const full = words(text);
+  if (wide(full) <= 24) return full;
+  const OPEN = '（(「『[【', SHUT = '）)」』]】';
+  let deep = 0, kept = '', cut = false, note = 0;
+  for (const c of full) {
+    if (OPEN.includes(c)) { deep++; if ('（('.includes(c) && !note) note = deep; }
+    if (!deep && /[。！？]/.test(c)) { if (c !== '。') kept += c; cut = true; break; }
+    if (!note) kept += c;
+    if (SHUT.includes(c) && deep) { if (note === deep) note = 0; deep--; }
+  }
+  kept = (kept.trim() && !note ? kept : full).replace(/\s+([、。])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+  const head = kept.match(/^(.{4,}?)[：:]\s*\S/);
+  return wide(kept) > 40 && head ? head[1].trim() : kept;
+}
+// 予定の名前。タスクへのリンクだけで出す行は「名前：くわしい中身」の書き方が多いので、名前だけにする。「（」より後ろの「：」と、時刻の「:」では切らない
+function brief(row) {
+  const m = row.bare && words(row.text).match(/^((?:[^：:（(「『【[]|:(?!\s)){4,}?)(?:：|:\s)\s*\S/);
+  return m ? m[1].trim() : shorten(row.text);
+}
+// いちばん上の予定の、残りか、始まるまでの時間
+const remain = (x, kind, minute) => (!x || x.start === null ? '' : kind === 'いま' && x.minutes ? `あと${inHours(x.start + x.minutes - minute)}` : kind === 'つぎ' ? `${inHours(x.start - minute)}後` : '');
+const tagsOf = text => [...text.replace(/\]\([^)]*\)|\[\[[^\]]*\]\]/g, '').matchAll(/(?:^|[\s（(）)])#([\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*)/gu)].map(x => x[1]).filter(x => x !== 'task');
+// 今の時刻で、いちばん上に出すもの、このあと、時刻の過ぎたものに分ける。終わりのない行は、次の行が始まるまで
+function arrange(items, minute) {
+  const timed = items.filter(x => x.start !== null).sort((a, b) => a.start - b.start), open = items.filter(x => !x.done);
+  const end = x => (x.minutes ? x.start + x.minutes : timed.find(y => y.start > x.start)?.start ?? 1440);
+  const live = timed.filter(x => !x.done), now = live.filter(x => x.start <= minute && minute < end(x)).at(-1);
+  const next = live.filter(x => x.start > minute), over = live.filter(x => x !== now && x.start <= minute && end(x) <= minute), during = live.filter(x => x !== now && x.start <= minute && minute < end(x));
+  const free = open.filter(x => x.start === null), left = x => x.box || x.kids.some(k => !k.done), missed = over.filter(left), gone = over.filter(x => !left(x));
+  const top = now || next[0] || missed.at(-1) || free[0] || null, kind = !top ? '' : top === now ? 'いま' : top === next[0] ? 'つぎ' : top.start === null ? '時間なし' : '時間が過ぎた予定';
+  const rest = list => list.filter(x => x !== top);
+  return { top, kind, next: rest([...during, ...next]), free: rest(free), missed: rest(missed), gone: [...items.filter(x => x.done), ...gone].sort((a, b) => (a.start ?? 9999) - (b.start ?? 9999)) };
+}
+
+// ひな形のファイルをまだ置いていない人のための、templates フォルダーと同じ中身。ファイルがあれば、そちらを使う
+const TEMPLATES = {
+  '08_テンプレート/年間.md': "```polaris-planner\nシート\n```\n\n## ターゲット\n\n### 仕事\n\n- [ ] \n\n### 勉強\n\n- [ ] \n\n### プライベート\n\n- [ ] \n\n## 重要度チェック\n\n\n## 具象イメージング\n\n\n## リバースプランニング\n\n- [[{{date:YYYY}}-Q4]]\n\t- 仕事：\n\t- 勉強：\n\t- プライベート：\n- [[{{date:YYYY}}-Q3]]\n\t- 仕事：\n\t- 勉強：\n\t- プライベート：\n- [[{{date:YYYY}}-Q2]]\n\t- 仕事：\n\t- 勉強：\n\t- プライベート：\n- [[{{date:YYYY}}-Q1]]\n\t- 仕事：\n\t- 勉強：\n\t- プライベート：\n",
+  '08_テンプレート/四半期.md': "[[{{date:YYYY}}]]\n\n```polaris-planner\nシート\n```\n\n## ターゲット\n\n### 仕事\n\n- [ ] \n\n### 勉強\n\n- [ ] \n\n### プライベート\n\n- [ ] \n\n## 重要度チェック\n\n\n## 具象イメージング\n\n\n## リバースプランニング\n\n- \n",
+  '08_テンプレート/月間.md': "[[{{date:YYYY-[Q]Q}}]] [[{{date:YYYY}}]]\n\n```polaris-planner\nシート\n```\n\n## ターゲット\n\n### 仕事\n\n- [ ] \n\n### 勉強\n\n- [ ] \n\n### プライベート\n\n- [ ] \n\n## 重要度チェック\n\n\n## 具象イメージング\n\n\n## リバースプランニング\n\n- \n",
+  '08_テンプレート/週間.md': "[[{{thursday:YYYY-MM}}]] [[{{thursday:YYYY-[Q]Q}}]] [[{{thursday:YYYY}}]]\n\n```polaris-planner\nシート\n```\n\n## ターゲット\n\n### 仕事\n\n- [ ] \n\n### 勉強\n\n- [ ] \n\n### プライベート\n\n- [ ] \n\n## 重要度チェック\n\n\n## 具象イメージング\n\n\n## リバースプランニング\n\n- [[{{sunday:YYYY-MM-DD}}|{{sunday:M月D日}}（日）]]：\n- [[{{saturday:YYYY-MM-DD}}|{{saturday:M月D日}}（土）]]：\n- [[{{friday:YYYY-MM-DD}}|{{friday:M月D日}}（金）]]：\n- [[{{thursday:YYYY-MM-DD}}|{{thursday:M月D日}}（木）]]：\n- [[{{wednesday:YYYY-MM-DD}}|{{wednesday:M月D日}}（水）]]：\n- [[{{tuesday:YYYY-MM-DD}}|{{tuesday:M月D日}}（火）]]：\n- [[{{monday:YYYY-MM-DD}}|{{monday:M月D日}}（月）]]：\n\n## デイリータスク\n\n- \n",
+  '08_テンプレート/デイリーノート.md': "[[{{date:GGGG-[W]WW}}]]\n\n```polaris-planner\n今日\n```\n\n## 頭の中を書き出す\n\n- \n\n## 実践設定シート\n\n### デイリータスクの選択\n\n- [ ] \n\n### 障害コントラスト\n\n- \n\n### 障害フィックス\n\n- \n\n### 質問型アクション\n\n```polaris-planner\n実践設定\n```\n\n- \n\n### 現実イメージング\n\n- \n\n### 固定式ビジュアルリマインダー\n\n- \n\n## 今日の予定\n\n- [ ] \n\n## 今日の記録\n\n- \n\n## 夜のひとこと\n\n- \n",
+  '08_テンプレート/プロジェクト.md': "---\nカテゴリー:\n状態: 進行中\n並び:\nひとこと:\n期限:\n全体の量:\n単位:\n量の名前:\n時刻:\n場所:\n---\n\n```polaris-planner\nプロジェクト\n```\n\n## 何のため\n\n%% なぜやるのか。1年のシートのどの目標につながるか %%\n\n## 終わったと言える状態\n\n%% 何がどうなったら終わりか。1行に1つ %%\n\n- [ ] \n\n## 進め方\n\n%% 大きな区切りを4〜7個、日付の順に。例：1月9日　1本目の動画を公開する %%\n\n- [ ] \n\n## 決めたこと\n\n%% 日付　決めたこと。理由 %%\n\n- \n\n## 資料とメモ\n\n%% ノートへのリンクと、何が書いてあるか %%\n\n- \n\n## 作業の記録\n\n%% 新しいものを上に。例：2027-01-09　本人の話　したこと。次にすること %%\n\n- \n\n## つまずいたこと\n\n%% 何で止まったか。次はどうするか %%\n\n- \n",
+};
+const core = { DEFAULTS, TEMPLATES, readSlot, otherDay, readAgenda, findHeading, pickHeading, offers, tickRow, words, shorten, brief, tagsOf, arrange, remain,  repeatHint, isPlan, addHeads, forget, splitGoal, fillSteps, noTargets, inherit, addGoals, toMake, dayLine, week, parseNote, lastLog, outline, due, nameError, fill, hours, readDays, hoursBetween, finishDate, replan, readSchedule, tick, winner, lineDone, settled, sidesOf, readPractice, matchQuestions, addQuestions, applySchedule, pickToday, question, span, chain, progress, complete, reopen, periods, parseSheet, plan, above, problems, when, past, around, nick, monday, doneThisWeek, visible, realDate, calc, outlook, near, missedReview, missedWeek, periodKeys, weekStart, clockText };
 
 /* ---- Obsidianの画面 ---- */
 class Home extends MarkdownRenderChild {
@@ -792,12 +981,12 @@ class Home extends MarkdownRenderChild {
     const mine = file => { if (this.plugin.cares(file.path)) later(); };
     this.registerEvent(this.app.metadataCache.on('changed', mine));
     // 日のノートは、できたときと消えたときだけ見る（「今週」の押せる日が変わる）
-    const listed = path => this.plugin.cares(path) || (path.startsWith(this.plugin.folder('dailyFolder')) && realDate(path.split('/').pop().replace(/\.md$/, '')));
+    const listed = path => this.plugin.cares(path) || (path.startsWith(this.plugin.folder('dailyFolder')) && realDate(path.split('/').pop().replace(/\.md$/, ''))) || path === this.plugin.dailyPath();
     for (const name of ['create', 'delete']) this.registerEvent(this.app.vault.on(name, file => { if (listed(file.path)) later(); }));
     this.registerEvent(this.app.vault.on('rename', (file, old) => { if (listed(old) || listed(file.path)) later(); }));
     this.registerEvent(this.app.workspace.on('polaris-planner:refresh', later));
-    // 日付が変わったら出し直す
-    this.registerInterval(window.setInterval(() => { if (this.date !== this.plugin.today()) this.draw(); }, 60000));
+    // 日付が変わったときと、いちばん上に出す予定が変わったときに出し直す
+    this.registerInterval(window.setInterval(() => { if (this.date !== this.plugin.today() || (this.shown && this.shown !== this.slots().sign)) this.draw(); else if (this.shown) this.tell?.(); }, 20000));
     this.draw();
   }
   onunload() { this.gone = true; window.clearTimeout(this.timer); }
@@ -840,8 +1029,14 @@ class Home extends MarkdownRenderChild {
     if (this.plugin.converts()) root.createEl('p', { text: '仕事や目標の行の右に出る小さな印（タスクノートに変換）は、押さないでください。押すと、行が書き換わり、ノートが別の場所にできることがあります。TaskNotesの設定の「外観と操作」で「チェックボックスの横に変換ボタンを表示」をオフにすると、印とこの知らせが消えます。', cls: 'plrs-note plrs-danger' });
     this.problems(root, problems(this.plugin.sheetList(), date).filter(x => !past(x.sheet.期間, date)));
     this.late(root, late, date);
+    // デイリーノートに書いてある予定があれば、次にすることをいちばん上に出す。目標はその下
+    const slots = this.slots(projects, tasks), first = slots.own || (!plan && !slots.items.length && this.plugin.offer.length);
+    this.shown = slots.own ? slots.sign : '';
+    const daily = () => (slots.own ? this.schedule(root, slots, projects, plan) : this.today(root, projects, tasks, date));
+    if (first) daily();
     if (plan) { this.year(root, plan.年, date); this.relay(root, plan, date); if (plan.年.期間 === date.slice(0, 4)) this.nextYear(root, date); } else this.none(root, date);
-    this.today(root, projects, tasks, date);
+    if (!first) daily();
+    if (slots.own) this.practice(root); // 予定が上に出る日も、シートは年の計画の下に残す。ほかの日は today が出す
     this.week(root, projects, tasks, date);
     this.finished(root, projects, tasks, date);
     this.projects(root, projects, tasks, date);
@@ -863,23 +1058,26 @@ class Home extends MarkdownRenderChild {
     }
   }
 
+  // 年の目標がまだない人への案内。12月は、来年を先に出す
   none(root, date) {
-    const year = date.slice(0, 4), old = this.plugin.sheetList().find(x => x.期間 === year);
-    if (old && !isPlan(old.data)) { // 前からある、別のことに使っているノート。作るボタンを出すと、作れないのに作れるように見える
-      root.createEl('p', { text: `「${old.file.path}」は、計画のノートの形ではないので、ここには出ません。自動で作ることも、書き込むこともしません。計画に使うときは、年間のテンプレートの中身を、このノートに貼ってください。`, cls: 'plrs-empty' });
-      return this.nextYear(root, date);
-    }
-    const auto = this.plugin.settings.autoMake ? '作ると、四半期から今日までのノートもできて、つながります。' : '';
-    root.createEl('p', { text: `1年のノート「${year}」がまだありません。${auto}AIに「1年の計画を立てたい」と話すと、質問に答えながら書けます。`, cls: 'plrs-empty' });
-    this.makeButton(root, year);
-    this.nextYear(root, date);
+    const year = date.slice(0, 4), names = date.slice(5, 7) === '12' ? [String(Number(year) + 1), year] : [year], own = names.filter((name, i) => !i || !this.plugin.usedYear(name)); // 今年のノートを別のことに使っている人に、12月から今年の目標は勧めない
+    this.goal(root, own);
   }
   // 12月には、来年のノートを作るボタンを出す
   nextYear(root, date) {
     const next = String(Number(date.slice(0, 4)) + 1);
-    if (date.slice(5, 7) !== '12' || this.plugin.sheetList().some(x => x.期間 === next)) return;
-    root.createDiv({ text: `来年のノート「${next}」はまだありません`, cls: 'plrs-empty plrs-gap' });
-    this.makeButton(root, next);
+    if (date.slice(5, 7) === '12' && !this.plugin.hasYear(next)) this.goal(root, [next]);
+  }
+  goal(root, names) {
+    root.createEl('h3', { text: '目標' });
+    const card = root.createDiv('plrs-card plrs-ask'), [first] = names, used = this.plugin.usedYear(first);
+    card.createDiv({ text: used === 'away' ? `「${first}」という名前のノートが、もう別のフォルダーにあります。このプラグインの設定の「期間のノートのフォルダー」をそのフォルダーにすると、${first}年の目標を書けます。` : `${first}年の目標を書くと、四半期、月、週の目標と今日の予定が、この画面に並びます。` });
+    if (used === 'away') return;
+    const row = card.createDiv('plrs-ask-row');
+    names.forEach((name, i) => {
+      const had = this.plugin.usedYear(name), button = row.createEl('button', { text: had ? `${name}年のノートに目標の欄を足す` : `${name}年の目標を作る`, cls: i ? '' : 'mod-cta' });
+      button.onclick = async () => { button.disabled = true; if (!await (had ? this.plugin.addPlan(name) : this.plugin.makeSheet(name))) button.disabled = false; };
+    });
   }
   makeButton(root, name) {
     const button = root.createEl('button', { text: `「${name}」を作る` });
@@ -971,7 +1169,7 @@ class Home extends MarkdownRenderChild {
     root.createEl('h3', { text: items.length ? `今日のデイリータスク\u3000${items.length}件` : '今日のデイリータスク' });
     if (!items.length) {
       const any = tasks.some(t => isDone(t) && day(t.完了日) === date);
-      root.createEl('p', { text: any ? '今日のタスクはすべて完了しました。' : '今日のタスクはまだ決まっていません。', cls: 'plrs-empty' });
+      if (any || !this.offer(root)) root.createEl('p', { text: any ? '今日のタスクはすべて完了しました。' : '今日のタスクはまだ決まっていません。', cls: 'plrs-empty' });
     }
     for (const path of this.plugin.lostTasks(tasks)) root.createDiv({ text: `「${path.split('/').pop().replace(/\.md$/, '')}」は、タスクのノートに「状態」がないか、しまってあるので出せません`, cls: 'plrs-danger' });
     for (const task of items) {
@@ -984,6 +1182,116 @@ class Home extends MarkdownRenderChild {
       this.doneButton(row, task);
     }
     this.practice(root);
+  }
+
+  // 予定の見出しが見つからないときに、予定らしい行のある見出しを選んでもらう
+  offer(root) {
+    const list = this.plugin.offer.slice(0, 3), name = x => (x.name === ALL ? '今日のノート全体' : `「${x.name}」`);
+    if (!list.length) return false;
+    const card = root.createDiv('plrs-card plrs-ask');
+    card.createDiv({ text: list.length > 1 ? '今日のノートに、予定らしい行があります。どこに書いた予定をここに出しますか？' : `今日のノートの${list[0].name === ALL ? '中' : name(list[0])}に、予定らしい行が${list[0].count}件あります。この予定をここに出しますか？` });
+    const row = card.createDiv('plrs-ask-row');
+    list.forEach((x, i) => { row.createEl('button', { text: list.length > 1 ? `${name(x)}の${x.count}件` : 'ここに出す', cls: i ? '' : 'mod-cta' }).onclick = () => this.plugin.useHeading(x.name); });
+    return true;
+  }
+
+  // 今日の仕事（タスクのノート）と、デイリーノートに書いてあるだけの予定を、時刻の順に並べる。own は、書いてあるだけの予定があるか
+  slots(projects, tasks) {
+    if (!projects) ({ projects, tasks } = this.plugin.read());
+    const date = this.plugin.today(), known = new Set(tasks.map(t => t.id)), agenda = this.plugin.agendaOf === this.plugin.dailyPath() ? this.plugin.agenda : [], rows = agenda.filter(row => !row.bare);
+    // タスクのノートか「デイリータスクの選択」のほうで出す行。同じ仕事が2行あれば、まだ終わっていない最初の行を仕事として出し、残りは書いてある行として出す
+    const main = new Map(), kids = new Map();
+    for (const row of rows) if (row.key && row.synced && !row.later && known.has(row.key) && (!main.has(row.key) || (main.get(row.key).done && !row.done))) main.set(row.key, row);
+    const mine = new Set(main.values()), again = row => row.synced && !row.later && main.has(row.key), plain = rows.filter(row => !mine.has(row) && !again(row)), twice = rows.filter(row => !mine.has(row) && again(row));
+    for (const row of mine) kids.set(row.key, row.kids);
+    const alone = new Set(plain.filter(row => row.key && !main.has(row.key) && (row.whole || (row.later && row.synced))).map(row => row.key));
+    let moved = false; // 2:00 pm のように、前からの読み方と時刻がちがう行
+    const jobs = pickToday(tasks, projects, date, this.plugin.settings.count).filter(t => !alone.has(t.id)).map(t => {
+      const row = main.get(t.id), own = row && row.start !== null, start = clock(t, projects), here = own && row.start !== start;
+      if (here) { moved = true; t = { ...t, 時刻: `${Math.floor(row.start / 60)}:${String(row.start % 60).padStart(2, '0')}`, timeEstimate: row.minutes ?? t.timeEstimate }; }
+      return { task: t, start: own ? row.start : start === 9999 ? null : start, minutes: num(t.timeEstimate), clock: own && /m$/.test(row.clock) ? row.clock : span(t, projects), box: true, done: false, kids: kids.get(t.id) || [] };
+    });
+    // タスクへのリンクだけで出す行。もう仕事か「完了」の欄に出ているタスクと、ほかの行でふれているタスクは、2件にしない
+    const shown = new Set([...jobs.map(x => x.task), ...tasks.filter(t => (isDone(t) && day(t.完了日) === date) || doneOn(t, date))].map(t => t.id)), said = new Set(), where = (path, row) => `${row.later}：${path}`;
+    for (const row of rows) for (const x of [row, ...row.kids]) if (x.about) said.add(where(x.about, row));
+    const bare = agenda.filter(row => { const at = where(row.bare, row), ok = row.bare && !row.synced && !shown.has(row.bare) && !said.has(at); if (ok) said.add(at); return ok; });
+    const items = [...jobs, ...plain.filter(row => !row.later), ...twice, ...bare.filter(row => !row.later)], order = arrange(items, this.plugin.minute());
+    return { items, own: plain.length > 0 || bare.length > 0 || moved || twice.some(row => /m$/.test(row.clock)), later: [...plain, ...bare].filter(row => row.later).sort((a, b) => a.line - b.line), sign: `${order.kind}${order.top?.line ?? order.top?.task?.id ?? ''}${order.missed.length}/${order.gone.length}`, ...order };
+  }
+  schedule(root, x, projects, plan) {
+    const say = (text, list) => { if (list.length) { root.createEl('h3', { text }); for (const item of list) this.slot(root, item, projects, plan); } };
+    if (x.top) this.topSlot(root, x, projects, plan); else root.createEl('p', { text: x.items.length ? '今日の予定はすべて終わりました。' : '今日の予定はまだ書いていません。', cls: 'plrs-top-none' });
+    const free = x.free.slice(0, 5), more = x.free.slice(5);
+    say(`このあとの予定\u3000${x.next.length + x.free.length}件`, [...x.next, ...free]);
+    this.fold(root, 'free', `ほか${more.length}件`, more, projects, plan);
+    say(`時間が過ぎた予定\u3000${x.missed.length}件`, x.missed);
+    this.fold(root, 'later', `先の予定\u3000${x.later.length}件`, x.later, projects, plan);
+    this.fold(root, 'gone', `終わった予定\u3000${x.gone.length}件`, x.gone, projects, plan);
+  }
+  fold(root, key, text, list, projects, plan) {
+    if (!list.length) return;
+    const more = root.createEl('details', { cls: 'plrs-rest' }), state = (this.opened ||= {});
+    more.open = !!state[`予定：${key}`];
+    more.ontoggle = () => { state[`予定：${key}`] = more.open; };
+    more.createEl('summary', { text, cls: 'plrs-label' });
+    for (const item of list) this.slot(more, item, projects, plan);
+  }
+  // いま（なければ次）の予定を、大きく1つ
+  topSlot(root, { top, kind }, projects, plan) {
+    const card = this.pressSlot(root.createDiv('plrs-top'), top), body = card.createDiv('plrs-top-body'), when = body.createDiv('plrs-top-when');
+    when.createSpan({ text: kind, cls: 'plrs-top-kind' });
+    if (top.clock) when.createSpan({ text: top.clock });
+    const left = when.createSpan({ cls: 'plrs-top-left' }), tell = () => { left.setText(remain(top, kind, this.plugin.minute())); };
+    tell(); this.tell = tell;
+    this.slotTitle(body, top, projects, 'plrs-top-title');
+    if (!top.task) { const full = words(top.text), short = brief(top), more = full.startsWith(short) ? full.slice(short.length).replace(/^[。：:\s]+/, '') : full; if (full !== short && more) body.createDiv({ text: more, cls: 'plrs-top-full' }); }
+    this.slotKids(body, top);
+    if (top.task) this.leads(body, chain(plan, projects[top.task.project]?.カテゴリー));
+    if (top.task) this.doneButton(card, top.task);
+    else if (top.box && !top.again) { const button = card.createEl('button', { text: '完了', attr: { 'aria-label': `${shorten(top.text)}を完了にする` } }); button.onclick = () => { button.disabled = true; this.plugin.finishRow(top, true); }; }
+    else if (top.again) card.createEl('button', { text: '開く' }).onclick = () => this.plugin.openRow(this.app.workspace.getLeaf(false), top);
+  }
+  slot(root, item, projects, plan) {
+    const row = this.pressSlot(root.createDiv(`plrs-slot${item.done ? ' is-over' : ''}${item.clock ? '' : ' is-free'}`), item);
+    this.check(row, item, projects);
+    row.createDiv({ text: item.later ? '' : item.clock || '時間なし', cls: 'plrs-slot-time' });
+    const body = row.createDiv('plrs-slot-body');
+    this.slotTitle(body, item, projects);
+    if (item.task?.recurrence) body.createDiv({ text: repeatHint(item.task, this.date, this.plugin.hasCard()), cls: 'plrs-sub' });
+    this.slotKids(body, item);
+    if (item.task) this.leads(body, chain(plan, projects[item.task.project]?.カテゴリー));
+    row.createDiv({ text: item.task ? '' : tagsOf(item.raw).map(x => `#${x}`).join(' '), cls: 'plrs-slot-tags' });
+  }
+  slotTitle(parent, item, projects, cls = '') {
+    const text = item.task ? (this.plugin.settings.style === 'question' ? this.ask(item.task, projects) : title(item.task)) : brief(item);
+    const a = parent.createDiv(cls).createEl('a', { text, cls: `plrs-link${item.done ? ' is-done' : ''}`, href: '#', attr: item.task ? {} : { title: words(item.text) } });
+    a.onclick = e => this.openSlot(e, item);
+    a.onauxclick = e => { if (e.button === 1) this.openSlot(e, item); };
+  }
+  slotKids(parent, item) {
+    if (!item.kids.length) return;
+    const box = parent.createDiv('plrs-kids');
+    for (const kid of item.kids) { const row = box.createDiv('plrs-kid'); this.check(row, kid); row.createDiv({ text: shorten(kid.text), cls: kid.done ? 'is-done' : '', attr: { title: words(kid.text) } }); }
+  }
+  // 四角。チェックのない行（- 9:00 会議）には、書き方を変えないよう四角を出さない
+  check(row, item) {
+    if (!item.task && (!item.box || item.again)) return void row.createDiv('plrs-dot');
+    const name = item.task ? title(item.task) : shorten(item.text), box = row.createEl('input', { cls: 'plrs-check', type: 'checkbox', attr: { 'aria-label': item.done ? `${name}を元に戻す` : `${name}を完了にする` } });
+    box.checked = item.done;
+    box.disabled = !!item.task?.recurrence;
+    box.onclick = e => { e.stopPropagation(); box.disabled = true; if (item.task) this.plugin.finish(item.task, box.checked); else this.plugin.finishRow(item, box.checked); };
+  }
+  openSlot(e, item) {
+    if (item.task) return this.open(e, item.task.file);
+    e.preventDefault();
+    this.plugin.openRow(this.app.workspace.getLeaf(Keymap.isModEvent(e)), item);
+  }
+  pressSlot(el, item) {
+    el.addClass('plrs-press');
+    const go = e => { const picked = this.containerEl.doc.getSelection(); if (!e.target.closest('a, button, input') && (picked.isCollapsed || !this.containerEl.contains(picked.anchorNode))) this.openSlot(e, item); };
+    el.onclick = go;
+    el.onauxclick = e => { if (e.button === 1) go(e); };
+    return el;
   }
 
   // 週、月、四半期、年のターゲットを、1つずつその期間のノートへのリンクにする
@@ -1019,22 +1327,25 @@ class Home extends MarkdownRenderChild {
   // デイリーノートに書いた、その日の実践設定シート
   practice(root) {
     const file = this.app.vault.getFileByPath(this.plugin.dailyPath());
-    if (!file) return;
+    const parts = ['障害コントラスト', '障害フィックス', '現実イメージング'].filter(part => this.plugin.practice[part].length);
+    if (!file || !parts.length) return; // 書くまで場所を取らせない
     const head = root.createDiv('plrs-head plrs-gap');
     head.createDiv({ text: '今日の実践設定シート', cls: 'plrs-label' });
     this.link(head, 'ノートに書く', file, 'plrs-open');
     const box = this.press(root.createDiv('plrs-practice'), file);
-    for (const part of ['障害コントラスト', '障害フィックス', '現実イメージング']) {
-      const lines = this.plugin.practice[part], cell = (box.createSpan({ text: part, cls: 'plrs-label' }), box.createDiv());
-      for (const x of lines.length ? lines : ['まだ書いていません']) cell.createDiv({ text: x, cls: lines.length ? 'plrs-sub' : 'plrs-empty' });
+    for (const part of parts) {
+      const cell = (box.createSpan({ text: part, cls: 'plrs-label' }), box.createDiv());
+      for (const x of this.plugin.practice[part]) cell.createDiv({ text: x, cls: 'plrs-sub' });
     }
   }
 
   // 今週の7日。ノートがある日だけ押せる
   week(root, projects, tasks, date) {
+    const days = week(tasks, projects, date);
+    if (!days.some(x => x.done || x.left)) return;
     root.createEl('h3', { text: '今週' });
     const row = root.createDiv('plrs-week');
-    for (const x of week(tasks, projects, date)) {
+    for (const x of days) {
       const file = this.app.vault.getFileByPath(this.plugin.dailyPath(x.date)), cell = row.createDiv(`plrs-day${x.date === date ? ' is-today' : ''}${file ? '' : ' is-none'}`), name = `${DAYS[weekday(x.date)]} ${md1(x.date)}`;
       if (file) this.link(this.press(cell, file), name, file); else cell.createDiv({ text: name });
       if (x.date === date) cell.createDiv({ text: '今日', cls: 'plrs-label' });
@@ -1045,6 +1356,7 @@ class Home extends MarkdownRenderChild {
 
   finished(root, projects, tasks, date) {
     const now = doneThisWeek(tasks, date).filter(t => day(t.完了日) === date), week = doneThisWeek(tasks, date).filter(t => !t.plain);
+    if (!now.length && !week.length) return;
     const box = root.createDiv('plrs-done');
     box.createEl('h3', { text: `完了\u3000今週${week.length}件` });
     for (const task of now) {
@@ -1073,9 +1385,10 @@ class Home extends MarkdownRenderChild {
   projects(root, projects, tasks, date) {
     const active = Object.values(projects).filter(p => p.状態 !== '完了' && p.状態 !== '休み')
       .sort((a, b) => (num(a.並び) ?? 99) - (num(b.並び) ?? 99) || a.name.localeCompare(b.name, 'ja'));
-    const head = root.createDiv('plrs-head');
-    head.createEl('h3', { text: 'プロジェクト' });
+    const none = !Object.keys(projects).length, head = root.createDiv(none ? 'plrs-ask-row plrs-ask-line' : 'plrs-head');
+    if (none) head.createSpan({ text: 'プロジェクトを作ると、ここに出ます', cls: 'plrs-label' }); else head.createEl('h3', { text: 'プロジェクト' });
     head.createEl('button', { text: 'プロジェクトを作る' }).onclick = () => new NewProject(this.plugin).open();
+    if (none) return;
     if (!active.length) root.createEl('p', { text: '進めているプロジェクトはまだありません。', cls: 'plrs-empty' });
     const grid = root.createDiv('plrs-projects');
     for (const project of active) {
@@ -1441,14 +1754,14 @@ class Settings extends PluginSettingTab {
     new Setting(this.containerEl).setName('タスクの見出し').setDesc('質問の形は「私は、20時に自分の机で45分、動画の構成を書くか？」と表示します')
       .addDropdown(d => d.addOptions({ question: '質問の形', plain: '時刻と仕事' }).setValue(this.plugin.settings.style)
         .onChange(async v => { this.plugin.settings.style = v; await this.plugin.saveSettings(); }));
-    text('dailyFolder', 'デイリーノートのフォルダー', '標準の「デイリーノート」と同じ場所にします');
+    text('dailyFolder', 'デイリーノートのフォルダー', '標準の「デイリーノート」と同じ場所にします。初めの値のままでも、標準の「デイリーノート」の設定の場所にあるノートを読みます');
     text('dailyFormat', 'デイリーノートの書式', '標準の「デイリーノート」と同じ書式にします。YYYY-MM-DD で終わる書式だけ使えます');
     text('dailyTemplate', 'デイリーノートのテンプレート', '今日のノートがないときに使います');
     text('homePath', 'ホームのノート', 'デイリーノートの「ホーム」で開きます');
     text('usualPath', 'いつもの1日', '平日と休日に使える時間を書いたノート');
     new Setting(this.containerEl).setName('週番号をISOにそろえる').setDesc('カレンダーに出る週番号を、週のノートの名前（2027-W02）と合わせます。Obsidian全体で、週が月曜始まりになります。Periodic Notesの週の書式が GGGG-[W]WW のときだけ入れてください。gggg-[W]ww のままだと、ノートの名前が変わることがあります')
       .addToggle(t => t.setValue(this.plugin.settings.isoWeek).onChange(async v => { this.plugin.settings.isoWeek = v; await this.plugin.saveSettings(); this.plugin.weekNumbers(); }));
-    text('heading', '予定の見出し', 'デイリーノートの中で、時刻の付いた予定を書く場所');
+    text('heading', '予定の見出し', 'デイリーノートの中で、予定を書く場所。ノートになければ、Day Plannerの設定の見出しを使います。「*」と書くと、ノート全体から読みます');
     text('date', '表示する日付', '空なら今日。例：2027-01-15。見本を見せるための設定です。過ぎた日を入れているあいだは、ノートを自動で作らず、タスクの完了も変えません。先の日を入れると、完了日もその日になります');
   }
 }
@@ -1459,17 +1772,20 @@ class PolarisPlanner extends ObsidianPlugin {
     this.sheets = new Map(); this.notes = new Map();
     this.addSettingTab(new Settings(this.app, this));
     this.rows = []; this.practice = readPractice('').parts;
+    this.agenda = []; this.offer = []; this.heading = this.settings.heading;
+    this.addRibbonIcon('house', 'ホームを開く', () => this.openHome());
+    this.addCommand({ id: 'open-home', name: 'ホームを開く', callback: () => this.openHome() });
     this.weekNumbers();
     this.app.workspace.onLayoutReady(() => {
       this.weekNumbers(); this.redrawCalendar();
       this.registerEvent(this.app.workspace.on('layout-change', () => this.weekNumbers())); // Calendarを開き直すと戻るので、もう一度そろえる
       this.queue(this.dailyPath(), 0);
       this.registerEvent(this.app.metadataCache.on('changed', file => {
-        if (file.path.startsWith(this.folder('dailyFolder')) && realDate(file.basename)) this.queue(file.path);
-        else if (this.rows.some(row => row.task === file.path)) this.queue();
+        if (file.path === this.dailyPath() || (file.path.startsWith(this.folder('dailyFolder')) && realDate(file.basename))) this.queue(file.path);
+        else if (this.rows.some(row => row.task === file.path) || this.follows(file)) this.queue();
       }));
       this.registerEvent(this.app.vault.on('rename', () => this.queue()));
-      this.registerEvent(this.app.vault.on('delete', file => { if (file.path === this.dailyPath()) this.queue(); }));
+      this.registerEvent(this.app.vault.on('delete', file => { if (file.path === this.dailyPath() || this.follows(file)) this.queue(); }));
       this.registerInterval(window.setInterval(() => { if (this.shown !== this.dailyPath()) { this.shown = this.dailyPath(); this.queue(); } }, 60000));
     });
     this.modes = new WeakMap(); // タブごとに、前に開いていたノートと表示
@@ -1559,7 +1875,31 @@ class PolarisPlanner extends ObsidianPlugin {
     return (path.startsWith(this.folder('sheetFolder')) && !realDate(path.split('/').pop().replace(/\.md$/, ''))) || path === normalizePath(this.settings.usualPath) || path.startsWith(this.folder('taskFolder')) || path.startsWith(this.folder('projectFolder')) || path.startsWith(this.folder('memoFolder'));
   }
   dailyFormat() { const f = String(this.settings.dailyFormat); return /YYYY-MM-DD$/.test(f) ? f : DEFAULTS.dailyFormat; } // 名前から日付を読むので、終わりの形は決まっている
-  dailyPath(date = this.today()) { return normalizePath(`${this.settings.dailyFolder}/${moment(date).format(this.dailyFormat())}.md`); }
+  // 日のノートの場所。そこになければ、Obsidianのデイリーノート（か Periodic Notes）の設定の場所にあるノートを使う
+  dailyPath(date = this.today()) {
+    const path = this.ownDaily(date), { vault } = this.app, theirs = vault.getFileByPath(path) ? '' : this.theirDaily(date);
+    return theirs && vault.getFileByPath(theirs) ? theirs : path;
+  }
+  ownDaily(date) { return normalizePath(`${this.settings.dailyFolder}/${moment(date).format(this.dailyFormat())}.md`); }
+  // この1か月に、Obsidianの設定の場所へ日のノートを書いている人か
+  usesTheirs(today) { for (let n = 0; n < 31; n++) { const path = this.theirDaily(plus(today, -n)); if (!path) return false; if (path !== this.ownDaily(plus(today, -n)) && this.app.vault.getFileByPath(path)) return true; } return false; }
+  // このプラグインの場所の設定が初めの値のままの人だけ。自分で場所を決めた人のノートは、ほかの場所から読まない
+  theirDaily(date) {
+    const { dailyFolder: folder, dailyFormat: format } = this.settings, own = folder === DEFAULTS.dailyFolder && format === DEFAULTS.dailyFormat && this.dailyOwner()[1];
+    return own ? normalizePath(`${own.folder || ''}/${moment(date).format(own.format || 'YYYY-MM-DD')}.md`).replace(/^\//, '') : '';
+  }
+
+  // ホームを開く。もう開いているタブがあれば、そこへ移る。ノートがまだなければ作る
+  async openHome() {
+    const { vault, workspace } = this.app, path = normalizePath(this.settings.homePath), open = workspace.getLeavesOfType('markdown').find(l => (l.view.file?.path || l.getViewState().state?.file) === path);
+    if (open) { await workspace.revealLeaf(open); return void workspace.setActiveLeaf(open, { focus: true }); }
+    try {
+      let file = vault.getFileByPath(path);
+      if (!file) { await this.folders(path); file = await vault.create(path, '```polaris-planner\n```\n'); }
+      else if (!/^\s*(?:`{3,}|~{3,})\s*polaris-planner\s*$/m.test(await vault.cachedRead(file))) new Notice(`「${file.basename}」という名前のノートがもうあります。このノートに、README にある polaris-planner の2行を足すか、プラグインの設定の「ホームのノート」を別の名前にすると、ホームの画面が出ます`, 15000);
+      await workspace.getLeaf(false).openFile(file);
+    } catch (e) { new Notice(`ホームを開けませんでした：${e.message}`); }
+  }
 
   // 今日のノートを開く。なければテンプレートから作る。前からあるノートは書き換えない
   async openDaily() {
@@ -1568,7 +1908,9 @@ class PolarisPlanner extends ObsidianPlugin {
     const { vault, workspace } = this.app, path = this.dailyPath();
     try {
       await this.grow();
-      const file = vault.getFileByPath(path) || this.named(this.today()) || await this.makeNote(this.today());
+      const own = vault.getFileByPath(path) || this.named(this.today()), theirs = !own && this.theirDaily(this.today()), id = this.dailyOwner()[0] === 'Periodic Notes' ? 'periodic-notes:open-daily-note' : 'daily-notes';
+      if (theirs && theirs !== path && this.app.commands?.commands?.[id]) return void this.app.commands.executeCommandById(id); // 前からの場所には、Obsidianの「今日のデイリーノート」で作ってもらう
+      const file = own || await this.makeNote(this.today());
       await workspace.getLeaf(false).openFile(file);
     } catch (e) { new Notice(`今日のノートを開けませんでした：${e.message}`); }
     finally { this.opening = false; }
@@ -1576,12 +1918,34 @@ class PolarisPlanner extends ObsidianPlugin {
 
   // ひな形から1枚作る。もうあるノートは書き換えない（同じ場所にあれば vault.create が止まる）
   async fromTemplate(setting, path, name, { date = this.today(), change = x => x } = {}) {
+    const text = change(await this.filled(setting, name, date));
+    await this.folders(path);
+    return this.app.vault.create(path, text);
+  }
+  // ひな形を読み、日付と名前を入れた文にする
+  async filled(setting, name, date) {
     const { vault } = this.app, from = normalizePath(setting), template = vault.getFileByPath(from) || vault.getFileByPath(`${from}.md`);
-    if (!template) throw new Error(`テンプレート「${from}」が見つかりません。設定を確かめてください`);
-    const parts = path.split('/').slice(0, -1);
-    for (let i = 1; i <= parts.length; i++) { const folder = parts.slice(0, i).join('/'); if (!vault.getFolderByPath(folder)) await vault.createFolder(folder); }
+    const text = template ? await vault.read(template) : TEMPLATES[`${from.replace(/\.md$/, '')}.md`];
+    if (text === undefined) throw new Error(`テンプレート「${from}」が見つかりません。設定を確かめてください`);
     const format = (f, n) => moment(n === undefined ? date : plus(weekStart(date), n)).format(f);
-    return vault.create(path, change(fill(await vault.read(template), { date: PERIOD.test(name) ? name : date, title: name, time: moment().format('HH:mm') }, format)));
+    return fill(text, { date: PERIOD.test(name) ? name : date, title: name, time: moment().format('HH:mm') }, format);
+  }
+  async folders(path) {
+    const { vault } = this.app, parts = path.split('/').slice(0, -1);
+    for (let i = 1; i <= parts.length; i++) { const folder = parts.slice(0, i).join('/'); if (!vault.getFolderByPath(folder)) await vault.createFolder(folder); }
+  }
+  // 年の名前のノートを、もう別のことに使っているか。here は期間のフォルダーの中、away は外
+  usedYear(name) { const x = this.sheetList().find(y => y.期間 === name); return x ? (isPlan(x.data) ? '' : 'here') : this.named(name) ? 'away' : ''; }
+  // 前からある年のノートの終わりに、目標の欄を足して開く。書いてある文は変えない
+  async addPlan(name) {
+    try {
+      const file = this.inside('sheetFolder').find(f => f.basename === name), { template, date } = this.place(name), body = (await this.filled(template, name, date)).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').trim();
+      let ok = true;
+      await this.edit(file, text => { const now = `${text.replace(/\s+$/, '')}\n\n${body}\n`; ok = isPlan(parseSheet(now)); return ok ? now : text; });
+      if (!ok) throw new Error('ノートの中に、閉じていないコードブロック（```）がないか確かめてください');
+      await this.app.workspace.getLeaf(false).openFile(file);
+      return true;
+    } catch (e) { new Notice(`目標の欄を足せませんでした：${e.message}`, 10000); return false; }
   }
 
   // 期間のノートの場所とひな形。Periodic Notesの設定と同じにする。ちがうと、カレンダーから作ったときに同じ名前が2枚になる
@@ -1680,6 +2044,7 @@ class PolarisPlanner extends ObsidianPlugin {
     if (this.settings.autoMake) {
       const ours = path => path.startsWith(this.folder('sheetFolder')) || path.startsWith(this.folder('dailyFolder')), have = new Map(vault.getMarkdownFiles().map(f => [f.basename, f.path]).sort((a, b) => ours(a[1]) - ours(b[1]))), gone = this.gone(), made = [], other = [], failed = new Map();
       for (const name of toMake(today, y => this.hasYear(y), opened)) {
+        if (realDate(name) && this.usesTheirs(today)) continue; // 日のノートは、前からの場所にObsidianが作る
         if (!realDate(name)) names.add(name);
         const path = have.get(name);
         if (path && !ours(path)) other.push(path);
@@ -1787,7 +2152,37 @@ class PolarisPlanner extends ObsidianPlugin {
   async finish(task, done) {
     if (this.lookingBack()) { this.app.workspace.trigger('polaris-planner:refresh'); return void new Notice('タスクの完了は変えていません。Polaris Plannerの設定の「表示する日付」に、過ぎた日が入っています。空にすると、今日の表示に戻ります'); }
     if (!task.plain) return this.write(task, fm => (done ? complete(fm, this.today()) : reopen(fm)));
-    await this.edit(task.file, now => tick(now, this.settings.heading, row => this.keyOf(row, task.file.path) === task.plain, done));
+    await this.edit(task.file, now => tick(now, this.heading || this.settings.heading, row => this.keyOf(row, task.file.path) === task.plain, done));
+  }
+
+  minute() { const now = moment(); return now.hours() * 60 + now.minutes(); }
+  openRow(leaf, row) {
+    const file = this.app.vault.getFileByPath(this.dailyPath()), was = this.modes.get(leaf), home = was?.path === normalizePath(this.settings.homePath) && was.mode === 'preview';
+    if (file) return leaf.openFile(file, { eState: { line: row.line }, ...(home && { state: { mode: was.back } }) });
+  }
+  // デイリーノートに書いてあるだけの予定の完了。その1行のチェックだけを変える。押すまでにノートが変わり、どの行か決められないときは変えない
+  async finishRow(row, done) {
+    const { vault, workspace } = this.app, path = this.agendaOf, file = path === this.dailyPath() && vault.getFileByPath(path), again = () => workspace.trigger('polaris-planner:refresh');
+    if (this.lookingBack()) { again(); return void new Notice('予定の完了は変えていません。Polaris Plannerの設定の「表示する日付」に、過ぎた日が入っています。空にすると、今日の表示に戻ります'); }
+    if (!file) return again();
+    let missed = false;
+    try {
+      for (const { view } of workspace.getLeavesOfType('markdown')) if (view.file?.path === path) await view.save?.(); // 書きかけの文を先に保存する
+      await this.edit(file, text => { const now = tickRow(text, row, done); missed = now === null; return missed ? text : now; });
+      // sync がそろえない書き方の、リンクだけの行。文の中でふれているだけのタスクは、完了にしない
+      const target = !missed && row.key && row.whole && !row.synced && vault.getFileByPath(row.key), props = target && await this.fresh(target);
+      if (props && visible(props) && !props.recurrence) await this.write({ file: target }, fm => (done ? complete(fm, this.today()) : reopen(fm)));
+    } catch (e) { new Notice(`書き込めませんでした：${e.message}`); }
+    if (missed) new Notice('ノートの行が変わっていたので、チェックは変えていません。もう一度押してください');
+    this.queue(path, 0);
+  }
+  // 予定の見出しを選んだとき。次からもこの見出しを読む
+  async useHeading(name) { this.settings.heading = name; await this.saveSettings(); }
+  // 予定を読む見出し。設定の見出し、Day Plannerの設定の見出し、初めの見出しの順に、予定が書いてあるものを使う
+  async lookFor(text, date, linked) {
+    const day1 = this.app.plugins?.plugins?.['obsidian-day-planner'], theirs = day1 ? { plannerHeading: 'Day planner', ...(await day1.loadData?.()) }.plannerHeading : null;
+    const wanted = [this.settings.heading, ...(theirs === null ? [] : [theirs || ALL]), DEFAULTS.heading], found = pickHeading(text, wanted, date, linked);
+    return { found, offer: readAgenda(text, found, date).length ? [] : offers(text, date).filter(x => x.timed > 1 || (x.boxes && (x.timed || !found))) };
   }
 
   // TaskNotesが、タスクのノートの上に、完了の丸が付いた枠を出す設定か
@@ -1822,14 +2217,33 @@ class PolarisPlanner extends ObsidianPlugin {
     }
     return true;
   }
-  rowsIn(text, path) {
-    return [...readSchedule(text, this.settings.heading), ...readPractice(text).rows].map(row => ({ ...row, task: this.taskOf(row, path), key: this.keyOf(row, path) }));
+  rowsIn(text, path, heading = this.heading || this.settings.heading) {
+    return [...readSchedule(text, heading), ...readPractice(text).rows].map(row => ({ ...row, task: this.taskOf(row, path), key: this.keyOf(row, path) }));
   }
   keyOf(row, path) { return this.taskOf(row, path) || `文字：${label(row.text)}`; }
   taskOf(row, path) {
     const dest = row.link && this.app.metadataCache.getFirstLinkpathDest(getLinkpath(row.link), path);
     return dest && dest.path.startsWith(this.folder('taskFolder')) ? dest.path : '';
   }
+
+  // 行の中のリンクから、タスクのノートを探す。タスクのフォルダーの外でも、「状態」か「status」に値があればタスクとして読む。プロジェクトのノートは外す
+  linkedTask(body, path, seen = new Set()) {
+    const { vault, metadataCache } = this.app;
+    for (const m of body.matchAll(/(!?)(?:\[\[([^\]|#]+)[^\]]*\]\]|\[[^\]]*\]\(\s*(?:<([^>]*)>|([^)\s]*))[^)]*\))/g)) {
+      let to = m[2] ?? m[3] ?? m[4];
+      if (m[1] || !to || (m[2] === undefined && /^[a-z][a-z\d+.-]*:/i.test(to))) continue; // 埋め込みと、外のページ
+      if (m[2] === undefined) { to = to.replace(/#.*$/, ''); try { to = decodeURIComponent(to); } catch { continue; } }
+      const at = /^\.{0,2}\//.test(to) && (to[0] === '/' ? to.split('/') : [...path.split('/').slice(0, -1), ...to.split('/')]).reduce((out, x) => (x === '..' ? out.slice(0, -1) : !x || x === '.' ? out : [...out, x]), []).join('/');
+      const dest = at ? vault.getFileByPath(normalizePath(/\.md$/i.test(at) ? at : `${at}.md`)) : metadataCache.getFirstLinkpathDest(getLinkpath(to), path);
+      seen.add(dest ? dest.path : `名前：${(at || to).split('/').pop().replace(/\.md$/i, '')}`);
+      if (!dest || dest.path.startsWith(this.folder('projectFolder'))) continue;
+      const fm = metadataCache.getFileCache(dest)?.frontmatter || {}, status = String(list(blank(fm.状態) ? fm.status : fm.状態)[0] ?? '').trim(), done = /^(?:done|完了)$/i.test(status) || doneOn(fm, this.today()); // 繰り返しのタスクは、今日の分を終えていれば終わり
+      if (status && (done || !list(fm.tags).includes('archived'))) return { path: dest.path, done };
+    }
+    return null;
+  }
+  // 今日の予定の行からリンクしているノートか。まだないノートは、名前で待つ
+  follows(file) { return !!this.links && (this.links.has(file.path) || this.links.has(`名前：${file.basename}`)); }
 
   // 控え（キャッシュ）は遅れることがあるので、ファイルの中身から読む
   async fresh(file) {
@@ -1840,16 +2254,19 @@ class PolarisPlanner extends ObsidianPlugin {
   // デイリーノートの予定の行と、タスクの完了をそろえる
   async sync(path) {
     const { vault, workspace } = this.app, isToday = path === this.dailyPath(), file = vault.getFileByPath(path);
-    const text = file ? await vault.read(file) : '', rows = this.rowsIn(text, path);
-    if (isToday) { this.rows = rows; this.rowsOf = path; { const now = readPractice(text); this.practice = now.parts; this.asks = !!now.at.質問型アクション; } }
+    const text = file ? await vault.read(file) : '', name = path.split('/').pop().slice(0, 10), { found, offer } = await this.lookFor(text, isToday ? this.today() : name, body => this.linkedTask(body, path)), heading = found || this.settings.heading, rows = this.rowsIn(text, path, heading);
+    const keep = now => { this.links = new Set(); this.agenda = readAgenda(now, heading, this.today(), body => this.linkedTask(body, path, this.links)).map(row => ({ ...row, about: row.bare ? '' : this.linkedTask(row.raw, path)?.path || '', kids: row.kids.map(kid => ({ ...kid, about: this.linkedTask(kid.raw, path)?.path || '' })), key: row.bare ? '' : this.taskOf(row, path) || this.rows.find(x => x.line === row.line && this.rows.some(y => y.key === x.key && y.start === null))?.key || '', synced: this.rows.some(x => x.line === row.line), whole: /^\[\[[^\]]+\]\]$/.test(row.text.replace(/(^|\s)#[\p{L}\p{N}_/-]+/gu, '').trim()) })); // synced は、sync がタスクとそろえる行。whole は、リンクだけの行
+      // key は、タスクのノートか「デイリータスクの選択」のほうでも扱う行だけに付く
+      this.agendaOf = path; };
+    if (isToday) { this.heading = heading; this.offer = offer; this.rows = rows; this.rowsOf = path; keep(text); { const now = readPractice(text); this.practice = now.parts; this.asks = !!now.at.質問型アクション; } }
     const date = isToday ? this.today() : path.split('/').pop().slice(0, 10), base = this.memory()[date] || {};
     if (!realDate(date)) return;
     if (this.lookingBack()) return void (isToday && workspace.trigger('polaris-planner:refresh')); // 過ぎた日を見ているあいだは、チェックもタスクも書き換えない
     const even = async (key, done) => { // 選択と予定の行を、同じ状態にそろえる
-      const change = now => tick(now, this.settings.heading, row => this.keyOf(row, path) === key, done), was = await vault.read(file);
+      const change = now => tick(now, heading, row => this.keyOf(row, path) === key, done), was = await vault.read(file);
       if (change(was) === was) return; // 変わらないなら書かない
       const now = await this.edit(file, change);
-      if (isToday) this.rows = this.rowsIn(now.replace(/^\uFEFF/, ''), path);
+      if (isToday) { this.rows = this.rowsIn(now.replace(/^\uFEFF/, ''), path); keep(now.replace(/^\uFEFF/, '')); }
     };
     const boxes = key => rows.filter(row => row.key === key && row.box), both = key => boxes(key).some(r => r.start === null) && boxes(key).some(r => r.start !== null);
     for (const key of new Set(rows.filter(row => row.box).map(row => row.key))) {
@@ -1913,3 +2330,4 @@ class PolarisPlanner extends ObsidianPlugin {
 }
 module.exports = PolarisPlanner;
 module.exports.core = core;
+module.exports.Home = Home; // 試験で、画面に出す順番を確かめる
