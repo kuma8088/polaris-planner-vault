@@ -3,6 +3,9 @@
 .plrs-go { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 /* 編集の表示では、右上にコードを開くボタンが重なる */
 .markdown-source-view .plrs-go { padding-right: 36px; }
+/* 目標の枠。題のすぐ下に出し、上のボタンは重ならない */
+.plrs-frame { margin: 4px 0 20px; }
+.markdown-source-view .plrs-frame .plrs-go { padding-right: 0; }
 .plrs h3 { font-size: var(--font-ui-medium); color: var(--text-muted); margin: 1.6em 0 .4em; }
 /* 具象イメージングの画像は、ノートの表紙のように幅いっぱいに置く */
 .plrs-goal { display: grid; grid-template-columns: 1fr; gap: 16px; }
@@ -80,6 +83,7 @@
 .plrs-remind { grid-template-columns: 12em 1fr; margin-top: 10px; }
 .plrs-way { display: grid; grid-template-columns: 5.5em repeat(4, 1fr); gap: 0 14px; padding: 6px 0; font-size: var(--font-ui-small); line-height: 1.45; }
 .plrs-way + .plrs-way { border-top: 1px solid var(--background-modifier-border); }
+.plrs-way.is-plain { grid-template-columns: repeat(4, 1fr); }
 .plrs-way .plrs-label { font-size: var(--font-ui-smaller); }
 .plrs-choice { margin: 4px 0 6px; }
 .plrs-name { min-width: 7em; }
@@ -88,8 +92,8 @@
   .plrs-goal, .plrs-relay, .plrs-projects { grid-template-columns: 1fr; }
   .plrs-relay .plrs-card::after { display: none; }
   .plrs-practice { grid-template-columns: 1fr; }
-  .plrs-way { grid-template-columns: 1fr 1fr; gap: 4px 14px; }
-  .plrs-way > :first-child { grid-column: 1 / -1; }
+  .plrs-way, .plrs-way.is-plain { grid-template-columns: 1fr 1fr; gap: 4px 14px; }
+  .plrs-way:not(.is-plain) > :first-child { grid-column: 1 / -1; }
   .plrs-stages { flex-direction: column; }
   .plrs-task { flex-wrap: wrap; gap: 0 12px; }
   .plrs-time { width: 100%; }
@@ -200,3 +204,46 @@
   .plrs-top { padding: 12px 14px; }
 }
 .plrs-top + .plrs-head, .plrs-rest + .plrs-head, .plrs-slot + .plrs-head { margin-top: 2em; }
+
+/* 実践設定シートのボタンの行。上の線やカードとの間をあける。画面のいちばん上の行にはあけない */
+.plrs-go:not(:first-child) { margin-top: 10px; }
+@container (min-width: 561px) { .plrs-go + .plrs-practice { grid-template-columns: 14em 1fr; } }
+.plrs-news { margin: 12px 0; }
+
+/* 案内と設定の画面 */
+.plrs-form-note { margin-top: 4px; color: var(--text-accent); font-size: var(--font-ui-smaller); line-height: 1.55; }
+.plrs-form-note:empty { display: none; }
+/* 幅が足りなければ、選ぶ欄を説明の下に回す */
+.plrs-form.setting-item { flex-wrap: wrap; row-gap: 10px; }
+.plrs-form.setting-item .setting-item-info { flex: 1 1 0; min-width: min(240px, 100%); }
+.plrs-form.setting-item .setting-item-control { flex: 0 1 auto; margin-left: auto; }
+.plrs-form-goal { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; }
+.plrs-tour.modal { width: 660px; max-width: 94vw; padding: 26px 30px 22px; }
+.plrs-tour .modal-title { margin-bottom: 6px; font-size: 1.45em; font-weight: var(--font-bold); line-height: 1.35; }
+.plrs-tour .modal-title:focus { outline: none; }
+.plrs-tour .plrs-tour-lead { margin: 0 0 18px; color: var(--text-muted); line-height: 1.65; }
+.plrs-tour-box { padding: 12px 16px; border-radius: var(--radius-l); background: var(--background-secondary); }
+.plrs-tour .plrs-tour-box .setting-item { padding: 12px 0; border-top: 1px solid var(--background-modifier-border); }
+.plrs-tour .plrs-tour-box .setting-item:first-child { padding-top: 0; border-top: 0; }
+.plrs-tour .plrs-tour-box .setting-item:last-child { padding-bottom: 0; }
+.plrs-tour-box .setting-item-name { font-weight: var(--font-semibold); }
+.plrs-tour-box .setting-item-description { padding-top: 2px; line-height: 1.5; }
+.plrs-tour-two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.plrs-tour button.plrs-tour-card { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; height: auto; padding: 14px 16px; border: 1.5px solid var(--background-modifier-border); border-radius: var(--radius-l); background: var(--background-primary); box-shadow: none; color: var(--text-normal); font-size: inherit; line-height: 1.5; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.plrs-tour button.plrs-tour-card:hover { background: var(--background-modifier-hover); }
+.plrs-tour button.plrs-tour-card.is-on { border-color: var(--interactive-accent); box-shadow: 0 0 0 1.5px var(--interactive-accent); }
+.plrs-tour button.plrs-tour-card:focus-visible { outline: 2px solid var(--text-normal); outline-offset: 3px; }
+.plrs-tour-name { margin-bottom: 8px; font-weight: var(--font-bold); }
+.plrs-tour-head { margin-top: 8px; font-size: .94em; font-weight: var(--font-bold); }
+.plrs-tour-sub { padding-left: 10px; font-size: .86em; }
+.plrs-tour-foot { margin-top: 12px; color: var(--text-muted); font-size: .86em; }
+.plrs-tour-note { margin-top: 12px; }
+/* 画面が低くて中を動かすときも、ボタンはいつも見えるようにする */
+.plrs-tour-end { position: sticky; bottom: -22px; display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; margin: 10px 0 -22px; padding: 10px 0 22px; background: var(--modal-background); }
+.plrs-tour-end span { color: var(--text-muted); font-size: .88em; }
+.plrs-tour-end div { display: flex; flex: none; gap: 10px; margin-left: auto; }
+@media (max-width: 500px) {
+  .plrs-tour.modal { padding: 22px 18px 18px; }
+  .plrs-tour-two { grid-template-columns: 1fr; }
+  .plrs-tour-end { flex-wrap: wrap; bottom: -18px; margin-bottom: -18px; padding-bottom: 18px; }
+}
