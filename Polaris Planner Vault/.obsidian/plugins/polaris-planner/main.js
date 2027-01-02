@@ -1288,26 +1288,67 @@ class Home extends MarkdownRenderChild {
     }
   }
 
-  // 四半期、月、週のシート。上のリバースプランニングが、下のターゲットになる
-  relay(root, plan, date) {
-    const row = root.createDiv('plrs-relay'), q = Math.ceil(Number(date.slice(5, 7)) / 3);
-    for (const [key, label] of [['四半期', `${q * 3 - 2}〜${q * 3}月`], ['月', `${Number(date.slice(5, 7))}月`], ['週', `今週 ${periods(date).週.slice(5)}`]]) {
-      if (this.plugin.formOf(key) === 'off') continue;
-      const sheet = plan[key], card = row.createDiv('plrs-card'), head = card.createDiv('plrs-head');
-      head.createDiv({ text: sheet && String(sheet.期間) !== periods(date)[key] ? when(sheet, date) : label, cls: 'plrs-question' });
-      if (key === '週') card.createDiv({ text: span7(sheet ? sheet.期間 : periods(date).週), cls: 'plrs-label' });
-      if (!sheet) { this.missing(card, key, date); continue; }
-      this.press(card, sheet.file);
-      this.link(head, 'ノートを開く', sheet.file, 'plrs-open');
-      this.picture(card, sheet, '具象イメージング');
-      this.targets(card, sheet);
-      for (const part of ['重要度チェック', '具象イメージング']) {
-        const value = sheet.data[part].text;
-        card.createDiv({ text: part, cls: 'plrs-label plrs-gap' });
-        card.createDiv({ text: value || 'まだ書いていません', cls: value ? '' : 'plrs-empty' });
-      }
-      this.differs(card, sheet);
+  // 今週、月、四半期。短い期間から順に
+  terms(plan, date) {
+    const q = Math.ceil(Number(date.slice(5, 7)) / 3);
+    return [['週', `今週 ${periods(date).週.slice(5)}`], ['月', `${Number(date.slice(5, 7))}月`], ['四半期', `${q * 3 - 2}〜${q * 3}月`]]
+      .filter(([key]) => this.plugin.formOf(key) !== 'off')
+      .map(([key, label]) => { const sheet = plan[key]; return { key, sheet, label: sheet && String(sheet.期間) !== periods(date)[key] ? when(sheet, date) : label, days: key === '週' ? span7(sheet ? sheet.期間 : periods(date).週) : '' }; });
+  }
+  // 目標を、見出し（仕事、勉強など）ごとに、1件ずつ点を付けて並べる
+  aims(parent, sheet) {
+    if (!sheet.data.groups.length) return void parent.createDiv({ text: `${this.plugin.goalName(sheet)}をまだ書いていません`, cls: 'plrs-empty' });
+    for (const g of sheet.data.groups) {
+      const box = parent.createDiv(`plrs-aim${g.name ? '' : ' is-plain'}`);
+      if (g.name) box.createDiv({ text: g.name, cls: 'plrs-aim-name' });
+      const ul = box.createEl('ul', { cls: 'plrs-aim-list', attr: { lang: 'ja' } }); // 文節で折り返すのに、言語の印が要る
+      for (const x of g.items) ul.createEl('li', { text: x.text, cls: x.done ? 'is-done' : '' });
     }
+  }
+  // 理由とイメージは、書いてあるときだけ出す
+  extras(parent, sheet) {
+    for (const part of ['重要度チェック', '具象イメージング']) {
+      const value = sheet.data[part].text;
+      if (!value) continue;
+      const box = parent.createDiv('plrs-aim plrs-aim-extra');
+      box.createDiv({ text: part, cls: 'plrs-aim-name' });
+      box.createDiv({ text: value });
+    }
+  }
+  cardHead(card, p) {
+    const head = card.createDiv('plrs-head'), t = head.createDiv('plrs-term');
+    t.createSpan({ text: p.label, cls: 'plrs-term-name' });
+    if (p.days) t.createSpan({ text: p.days, cls: 'plrs-term-days' });
+    if (p.sheet) this.link(head, 'ノートを開く', p.sheet.file, 'plrs-open');
+  }
+  cardBody(card, p, date) {
+    if (!p.sheet) return void this.missing(card, p.key, date);
+    this.picture(card, p.sheet, '具象イメージング');
+    const box = card.createDiv('plrs-aims');
+    this.aims(box, p.sheet); this.extras(box, p.sheet);
+    this.differs(card, p.sheet);
+  }
+  // 四半期、月、週のシート。いちばん短い期間だけを開き、残りは畳む
+  relay(root, plan, date) {
+    const box = root.createDiv('plrs-terms'), state = (this.opened ||= {});
+    this.terms(plan, date).forEach((p, i) => {
+      if (!i) { // いちばん短い期間（ふつうは今週）は、いつも開いておく
+        const card = box.createDiv('plrs-card plrs-term-first');
+        if (p.sheet) this.press(card, p.sheet.file);
+        this.cardHead(card, p); this.cardBody(card, p, date); return;
+      }
+      const d = box.createEl('details', { cls: 'plrs-card plrs-term-fold' }), s = d.createEl('summary');
+      const n = p.sheet ? p.sheet.data.groups.reduce((a, g) => a + g.items.length, 0) : 0;
+      s.createSpan({ text: p.label, cls: 'plrs-term-name' });
+      s.createSpan({ text: !p.sheet ? 'ノートがまだありません' : n ? `目標 ${n}件` : '目標はまだありません', cls: 'plrs-term-days' });
+      if (p.sheet) this.link(s, 'ノートを開く', p.sheet.file, 'plrs-open');
+      const body = d.createDiv('plrs-term-body');
+      if (p.sheet) this.press(body, p.sheet.file);
+      this.cardBody(body, p, date);
+      // ボタンや注意書きが隠れないよう、することがある期間は開いておく。前に閉じた人にも見えるよう、ふだんとは別に覚える
+      const need = !n || !!body.querySelector('.plrs-danger, button'), key = `計画：${p.key}${need ? '：することがある' : ''}`, first = (d.open = state[key] ?? need);
+      d.ontoggle = () => { if (key in state || d.open !== first) state[key] = d.open; }; // 自動で開いた分は覚えない
+    });
   }
   differs(root, sheet) {
     if (sheet.own && sheet.data.missing.includes('ターゲット')) return; // 写す先の見出しがない
@@ -1340,7 +1381,7 @@ class Home extends MarkdownRenderChild {
       const body = row.createDiv('plrs-task-body');
       this.link(body.createDiv(), asked ? this.ask(task, projects) : title(task), task.file, 'plrs-question');
       if (task.recurrence) body.createDiv({ text: repeatHint(task, date, this.plugin.hasCard()), cls: 'plrs-sub' });
-      this.leads(body, chain(plan, projects[task.project]?.カテゴリー));
+      this.leads(body, task.id, chain(plan, projects[task.project]?.カテゴリー));
       this.doneButton(row, task);
     }
     this.practice(root);
@@ -1408,7 +1449,7 @@ class Home extends MarkdownRenderChild {
     this.slotTitle(body, top, projects, 'plrs-top-title');
     if (!top.task) { const full = words(top.text), short = brief(top), more = full.startsWith(short) ? full.slice(short.length).replace(/^[。：:\s]+/, '') : full; if (full !== short && more) body.createDiv({ text: more, cls: 'plrs-top-full' }); }
     this.slotKids(body, top);
-    if (top.task) this.leads(body, chain(plan, projects[top.task.project]?.カテゴリー));
+    if (top.task) this.leads(body, top.task.id, chain(plan, projects[top.task.project]?.カテゴリー));
     if (top.task) this.doneButton(card, top.task);
     else if (top.box && !top.again) { const button = card.createEl('button', { text: '完了', attr: { 'aria-label': `${shorten(top.text)}を完了にする` } }); button.onclick = () => { button.disabled = true; this.plugin.finishRow(top, true); }; }
     else if (top.again) card.createEl('button', { text: '開く' }).onclick = () => this.plugin.openRow(this.app.workspace.getLeaf(false), top);
@@ -1421,7 +1462,7 @@ class Home extends MarkdownRenderChild {
     this.slotTitle(body, item, projects);
     if (item.task?.recurrence) body.createDiv({ text: repeatHint(item.task, this.date, this.plugin.hasCard()), cls: 'plrs-sub' });
     this.slotKids(body, item);
-    if (item.task) this.leads(body, chain(plan, projects[item.task.project]?.カテゴリー));
+    if (item.task) this.leads(body, item.task.id, chain(plan, projects[item.task.project]?.カテゴリー));
     row.createDiv({ text: item.task ? '' : tagsOf(item.raw).map(x => `#${x}`).join(' '), cls: 'plrs-slot-tags' });
   }
   slotTitle(parent, item, projects, cls = '') {
@@ -1457,9 +1498,14 @@ class Home extends MarkdownRenderChild {
   }
 
   // 週、月、四半期、年のターゲットを、1つずつその期間のノートへのリンクにする
-  leads(parent, to) {
+  leads(parent, id, to) {
     if (!to.length) return;
-    const row = parent.createDiv('plrs-leads'); row.createSpan({ text: 'つながる先：' });
+    const more = parent.createEl('details', { cls: 'plrs-rest plrs-leads-fold' }), state = (this.opened ||= {}), key = `つながる先：${id}`;
+    more.open = !!state[key];
+    more.ontoggle = () => { state[key] = more.open; };
+    more.onclick = more.onauxclick = e => e.stopPropagation();
+    more.createEl('summary', { text: 'つながる先：', cls: 'plrs-label' });
+    const row = more.createDiv('plrs-leads');
     to.forEach((x, i) => { if (i) row.appendText(' → '); this.link(row, x.text, x.sheet.file, 'plrs-open'); });
   }
   doneButton(row, task) {
@@ -1700,6 +1746,7 @@ class NewProject extends Modal {
   onClose() { this.contentEl.empty(); }
 }
 
+let serial = 0; // 期間の並びと中身をつなぐ番号。同じ画面に2つ出ても重ならないように
 // デイリーノートの頭に置く、目に見える場所の案内（固定式ビジュアルリマインダー）。目標、年から週までの道、次の質問を出す
 class Compass extends Home {
   constructor(el, plugin, path) { super(el, plugin); this.path = path; }
@@ -1714,18 +1761,7 @@ class Compass extends Home {
     if (!plan) this.none(root, date);
     const week = this.plugin.sheetList().find(x => x.期間 === periods(date).週), line = dayLine(week, date, this.plugin.linkName(date).split('/').pop());
     if (line) { const row = this.press(root.createDiv('plrs-next'), week.file); row.createSpan({ text: 'この日の短期目標', cls: 'plrs-label' }); this.link(row, line, week.file); }
-    const keys = ['年', '四半期', '月', '週'], names = plan ? [...new Set(keys.flatMap(k => plan[k]?.data.groups.map(g => g.name) || []))] : [];
-    const plain = names.every(name => !name); // 仕事、勉強などに分けていない人には、名前の列を出さない
-    for (const name of names) {
-      const line = root.createDiv(`plrs-way${plain ? ' is-plain' : ''}`);
-      if (!plain) line.createDiv({ text: name, cls: 'plrs-label' });
-      for (const key of keys) {
-        const step = line.createDiv(), sheet = plan[key];
-        if (!sheet) continue;
-        this.link(this.press(step, sheet.file).createDiv(), when(sheet, date), sheet.file, 'plrs-open');
-        for (const x of sheet.data.groups.filter(g => g.name === name).flatMap(g => g.items)) step.createDiv({ text: x.text, cls: x.done ? 'is-done' : '' });
-      }
-    }
+    if (plan) this.tabs(root, plan, date);
     if (date !== today) return; // 前の日のノートに、今日の仕事を出さない
     const next = pickToday(tasks, projects, date, this.plugin.settings.count)[0];
     if (next) {
@@ -1733,6 +1769,42 @@ class Compass extends Home {
       row.createSpan({ text: '次', cls: 'plrs-label' });
       this.link(row, this.plugin.settings.style === 'question' ? this.ask(next, projects) : `${span(next, projects)} ${title(next)}`, next.file, 'plrs-question');
     } else if (tasks.some(t => isDone(t) && day(t.完了日) === date)) root.createDiv({ text: '今日のタスクはすべて完了しました。', cls: 'plrs-note' });
+  }
+  // 期間の一覧。今週、月、四半期の呼び方と順番は、ホームのカードと同じ terms() を使い、最後に年を足す
+  spans(plan, date) {
+    const list = this.terms(plan, date).map(p => ({ ...p, name: periods(date)[p.key] }));
+    if (this.plugin.formOf('年') !== 'off') { const name = plan.年 ? String(plan.年.期間) : date.slice(0, 4); list.push({ key: '年', sheet: plan.年, label: `${name}年`, name }); }
+    return list.map(p => ({ ...p, count: p.sheet ? p.sheet.data.groups.reduce((n, g) => n + g.items.length, 0) : 0 }));
+  }
+  // 期間を切り替えて、目標を1つの期間ずつ出す
+  tabs(root, plan, date) {
+    const list = this.spans(plan, date), state = (this.opened ||= {}), id = `plrs-tabs-${++serial}`;
+    if (!list.some(p => p.count)) return;
+    let now = list.find(p => p.key === state.期間) || list.find(p => p.count);
+    const box = root.createDiv('plrs-card plrs-terms plrs-tabs'), bar = box.createDiv({ cls: 'plrs-tabbar', attr: { role: 'tablist', 'aria-label': '目標の期間' } });
+    const panel = box.createDiv({ cls: 'plrs-tabpanel', attr: { role: 'tabpanel', id } }), foot = box.createDiv('plrs-tabfoot');
+    const tabs = list.map((p, i) => {
+      const b = bar.createEl('button', { cls: 'plrs-tab', attr: { type: 'button', role: 'tab', id: `${id}-${i}`, 'aria-controls': id } });
+      b.createSpan({ text: p.label });
+      if (p.count) b.createSpan({ text: String(p.count), cls: 'plrs-tab-n', attr: { 'aria-label': `${p.count}件` } });
+      b.onclick = () => pick(i);
+      return b;
+    });
+    const draw = () => {
+      tabs.forEach((b, i) => { const on = list[i] === now; b.classList.toggle('is-on', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
+      panel.setAttribute('aria-labelledby', tabs[list.indexOf(now)].id);
+      panel.empty(); foot.empty(); panel.onclick = panel.onauxclick = null; panel.classList.remove('plrs-press');
+      if (!now.sheet) return void panel.createDiv({ text: `「${now.name}」のノートがまだありません`, cls: 'plrs-empty' });
+      this.press(panel, now.sheet.file); this.aims(panel, now.sheet);
+      this.link(foot, 'ノートを開く', now.sheet.file, 'plrs-open');
+    };
+    const pick = i => { now = list[i]; state.期間 = now.key; (this.shift || (run => run()))(draw); }; // 描き直しは中身だけ。押したボタンの選択が外れない
+    bar.onkeydown = e => {
+      const i = tabs.indexOf(e.target), to = { ArrowRight: (i + 1) % tabs.length, ArrowLeft: (i + tabs.length - 1) % tabs.length, Home: 0, End: tabs.length - 1 }[e.key];
+      if (i < 0 || to === undefined || e.metaKey || e.ctrlKey || e.altKey) return;
+      e.preventDefault(); e.stopPropagation(); pick(to); tabs[to].focus();
+    };
+    draw();
   }
 }
 
@@ -1845,6 +1917,7 @@ class Frames {
     el.remove();
     const block = item.block = new (item.word === '今日' ? Compass : Sheet)(el, this.plugin, item.path), render = block.render;
     block.render = () => this.steady(item, () => render.call(block));
+    block.shift = run => this.steady(item, run); // 期間を切り替えたとき
     this.steady(item, () => { if (title) title.after(el); else host.prepend(el); });
     this.items.push(item); this.plugin.blocks.add(block);
     block.load();

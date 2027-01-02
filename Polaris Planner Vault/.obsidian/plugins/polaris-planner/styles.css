@@ -68,12 +68,6 @@
 .plrs-change .plrs-question { min-width: 9em; }
 .plrs-change .plrs-time { width: auto; min-width: 9em; }
 .plrs-decide { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 16px; }
-.plrs-relay { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 16px 0; }
-.plrs-relay .plrs-card { position: relative; font-size: var(--font-ui-small); }
-.plrs-relay .plrs-card:not(:last-child)::after { content: '›'; position: absolute; right: -9px; top: 10px; color: var(--text-faint); }
-.plrs-relay img { width: 100%; border-radius: var(--radius-s); display: block; margin: 6px 0; }
-.plrs-relay .plrs-question { font-size: var(--font-ui-medium); }
-.plrs-relay .plrs-gap + div { line-height: 1.5; }
 .plrs-more { border-top: 1px solid var(--background-modifier-border); padding: 10px 0; }
 .plrs-more:last-of-type { border-bottom: 1px solid var(--background-modifier-border); }
 .plrs-more summary { cursor: pointer; }
@@ -81,19 +75,12 @@
 .plrs-more .plrs-goal-title { font-size: var(--font-ui-larger); }
 .plrs-practice { display: grid; grid-template-columns: 9.5em 1fr; gap: 0 10px; margin-top: 2px; }
 .plrs-remind { grid-template-columns: 12em 1fr; margin-top: 10px; }
-.plrs-way { display: grid; grid-template-columns: 5.5em repeat(4, 1fr); gap: 0 14px; padding: 6px 0; font-size: var(--font-ui-small); line-height: 1.45; }
-.plrs-way + .plrs-way { border-top: 1px solid var(--background-modifier-border); }
-.plrs-way.is-plain { grid-template-columns: repeat(4, 1fr); }
-.plrs-way .plrs-label { font-size: var(--font-ui-smaller); }
 .plrs-choice { margin: 4px 0 6px; }
 .plrs-name { min-width: 7em; }
 .plrs a.plrs-link.is-done { text-decoration: line-through; color: var(--text-muted); }
 @container (max-width: 560px) {
-  .plrs-goal, .plrs-relay, .plrs-projects { grid-template-columns: 1fr; }
-  .plrs-relay .plrs-card::after { display: none; }
+  .plrs-goal, .plrs-projects { grid-template-columns: 1fr; }
   .plrs-practice { grid-template-columns: 1fr; }
-  .plrs-way, .plrs-way.is-plain { grid-template-columns: 1fr 1fr; gap: 4px 14px; }
-  .plrs-way:not(.is-plain) > :first-child { grid-column: 1 / -1; }
   .plrs-stages { flex-direction: column; }
   .plrs-task { flex-wrap: wrap; gap: 0 12px; }
   .plrs-time { width: 100%; }
@@ -114,7 +101,6 @@
 .plrs-goal .plrs-target { grid-template-columns: 8em 1fr; gap: 0 12px; }
 .plrs-goal .plrs-target .plrs-question { font-size: var(--font-ui-larger); }
 .plrs-goal .plrs-row { grid-template-columns: 8em 1fr; margin-top: 4px; align-items: baseline; }
-.plrs-relay .plrs-target { grid-template-columns: 1fr; }
 .plrs .is-done { text-decoration: line-through; color: var(--text-muted); }
 .plrs .plrs-target.is-plain { grid-template-columns: 1fr; }
 .plrs-near { margin-right: 14px; }
@@ -154,6 +140,9 @@
 .plrs-to > div:not(:last-child)::after { content: '→'; position: absolute; right: -18px; top: 0; color: var(--text-faint); }
 .plrs-date { flex: none; min-width: 6em; }
 .plrs-rest summary { cursor: var(--cursor-link); padding: 6px 0; }
+@container (max-width: 420px) {
+  .plrs-leads-fold > summary { box-sizing: border-box; min-height: 44px; align-content: center; }
+}
 .plrs-memo .plrs-date { min-width: 2.5em; }
 .plrs-memo { display: flex; gap: 14px; padding: 4px 0; align-items: baseline; }
 .plrs-memo a { flex: none; }
@@ -246,4 +235,64 @@
   .plrs-tour.modal { padding: 22px 18px 18px; }
   .plrs-tour-two { grid-template-columns: 1fr; }
   .plrs-tour-end { flex-wrap: wrap; bottom: -18px; margin-bottom: -18px; padding-bottom: 18px; }
+}
+
+/* 題 > 見出し > 目標 の3段の強さ。目標は普通の太さ、印と余白で分ける */
+.plrs-term { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.plrs-term-name { font-size: var(--font-ui-large); font-weight: var(--font-bold); line-height: 1.4; }
+.plrs-term-days { color: var(--text-muted); font-size: var(--font-ui-small); }
+.plrs-aim-name { color: var(--text-muted); font-size: var(--font-ui-small); font-weight: var(--font-semibold); }
+.plrs .plrs-aim-list { list-style: none; margin: 0; padding: 0; }
+.plrs .plrs-aim-list > li { position: relative; margin: 0; padding: 0 0 0 15px; font-size: var(--font-ui-medium); line-height: 1.5; word-break: auto-phrase; text-wrap: pretty; }
+.plrs .plrs-aim-list > li + li { margin-top: 5px; }
+.plrs-aim-list > li::before { content: ''; position: absolute; left: 2px; top: calc(.75em - 2.5px); width: 5px; height: 5px; border-radius: 50%; background: var(--text-muted); }
+.plrs-aim-extra > :last-child { font-size: var(--font-ui-small); }
+/* 期間ごとに横いっぱい。左に見出し、右に目標 */
+.plrs-terms { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 16px 0; }
+.plrs-terms .plrs-head { margin-bottom: 14px; }
+.plrs-terms .plrs-aim { display: grid; grid-template-columns: 6.5em 1fr; gap: 0 10px; font-size: var(--font-ui-small); }
+.plrs-terms .plrs-aim.is-plain, .plrs-terms .plrs-aim-extra { grid-template-columns: 1fr; }
+.plrs-terms .plrs-aim + .plrs-aim { margin-top: 18px; }
+.plrs-terms .plrs-aim-name, .plrs-terms .plrs-aim-extra > :last-child { line-height: calc(var(--font-ui-medium) * 1.5); }
+.plrs-terms img { display: block; width: 100%; height: min(200px, 45cqi); object-fit: cover; border-radius: var(--radius-s); margin: 0 0 14px; }
+/* 今週だけ開いておき、月と3か月は畳む */
+.plrs-term-first { padding: 14px 18px 18px; }
+.plrs-term-fold { padding: 0; }
+.plrs-term-fold > summary { display: flex; align-items: baseline; gap: 10px; padding: 10px 18px; cursor: var(--cursor-link); list-style: none; }
+.plrs-term-fold > summary::-webkit-details-marker { display: none; }
+.plrs-term-fold > summary::before { content: ''; align-self: center; width: 6px; height: 6px; border: solid var(--text-muted); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); margin-right: 2px; }
+.plrs-term-fold[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
+.plrs-term-fold .plrs-term-name { font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
+.plrs-term-fold .plrs-open { margin-left: auto; }
+.plrs-term-body { margin: 6px 18px 18px; }
+.plrs-press.plrs-term-body:hover { background: none; box-shadow: 0 0 0 6px var(--background-modifier-hover); }
+@container (max-width: 560px) {
+  .plrs-terms .plrs-aim { grid-template-columns: 1fr; gap: 4px; }
+  .plrs-terms .plrs-aim + .plrs-aim { margin-top: 16px; }
+  .plrs-term-fold > summary { min-height: 44px; box-sizing: border-box; }
+}
+/* デイリーノートの目標。期間を切り替えて、1つの期間ずつ出す。字の大きさは、上下の「この日の短期目標」「次」とそろえる */
+.plrs-tabs.plrs-terms { grid-template-columns: minmax(0, 1fr) auto; gap: 0; margin: 8px 0 0; padding: 6px 12px 12px; border-radius: var(--radius-s); }
+.plrs-tabbar { display: flex; flex-wrap: wrap; gap: 0 20px; }
+.plrs .plrs-tabbar > button.plrs-tab { all: unset; box-sizing: border-box; position: relative; padding: 6px 0 8px; cursor: var(--cursor-link); color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.5; white-space: nowrap; }
+.plrs .plrs-tabbar > button.plrs-tab:hover { color: var(--text-normal); }
+.plrs .plrs-tabbar > button.plrs-tab.is-on { color: var(--text-normal); font-weight: var(--font-semibold); }
+.plrs-tab.is-on::after { content: ''; position: absolute; inset: auto 0 -1px; height: 2px; background: var(--interactive-accent); }
+.plrs .plrs-tabbar > button.plrs-tab:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; border-radius: var(--radius-s); }
+.plrs-tab-n { margin-left: 5px; color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: var(--font-normal); }
+.plrs-tabfoot { grid-area: 1 / 2; align-self: center; margin-top: -4px; }
+.plrs-tabpanel { grid-column: 1 / -1; padding-top: 9px; border-top: 1px solid var(--background-modifier-border); border-radius: 0; }
+.plrs-press.plrs-tabpanel:hover { background: none; }
+.plrs-tabs:has(.plrs-tabpanel.plrs-press:hover) { box-shadow: 0 0 0 1px var(--background-modifier-border-focus); }
+.plrs-tabs .plrs-aim, .plrs .plrs-tabs .plrs-aim-list > li { font-size: inherit; }
+.plrs-tabs .plrs-aim-name { line-height: 1.6; }
+.plrs-tabs .plrs-aim + .plrs-aim { margin-top: 10px; }
+@container (max-width: 420px) {
+  .plrs-tabs.plrs-terms { padding-bottom: 0; }
+  .plrs-tabbar { grid-column: 1 / -1; gap: 0 2px; margin-left: -7px; }
+  .plrs .plrs-tabbar > button.plrs-tab { min-width: 44px; min-height: 44px; padding: 12px 7px 10px; text-align: center; }
+  .plrs-tab.is-on::after { inset: auto 7px -1px; }
+  .plrs-tabfoot { grid-area: 3 / 1 / auto / -1; justify-self: end; margin-top: 0; }
+  .plrs-tabfoot:empty { height: 12px; }
+  .plrs .plrs-tabfoot a.plrs-link.plrs-open { display: flex; align-items: center; min-height: 44px; }
 }

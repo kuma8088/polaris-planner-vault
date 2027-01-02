@@ -68,7 +68,9 @@ An AI can miss things. If the answer does not convince you, do not open the vaul
 
 Do not copy a new ZIP over the vault you use. It would reset your settings, `ホーム.md`, and `いつもの1日.md`. First copy your vault folder as a backup. Then replace only `main.js`, `manifest.json`, and `styles.css` in `.obsidian/plugins/polaris-planner`, then restart Obsidian. Your notes and settings stay as they are.
 
-If you are replacing 0.1.2 or earlier with 0.2.0, the questions do not appear on their own. The home view shows **ノートの形と使う機能を選べるようになりました。デイリーノートの上に、今の目標の枠を出すこともできます。今の使い方のまま動いています** once; press **選ぶ** to open them. Your templates are not rewritten, so your daily notes keep the same shape. The goal frame starts off. Before going back to 0.1.2, turn off **ノートを先に作る** and **目標を下の期間へ写す**.
+If you are replacing 0.2.0 with 0.2.1, only the look of the home view and of the goals at the top of your daily note changes. In the home view, this week's goals are open. Press the month, the quarter, or **つながる先：** under a task to open the rest. The top of your daily note shows this week's goals. Press a period name to switch to the month, quarter, or year.
+
+If you are replacing 0.1.2 or earlier with 0.2.0 or later, the questions do not appear on their own. The home view shows **ノートの形と使う機能を選べるようになりました。デイリーノートの上に、今の目標の枠を出すこともできます。今の使い方のまま動いています** once; press **選ぶ** to open them. Your templates are not rewritten, so your daily notes keep the same shape. The goal frame starts off. Before going back to 0.1.2, turn off **ノートを先に作る** and **目標を下の期間へ写す**.
 
 If you downloaded the vault with version 0.1.0, also turn off one TaskNotes setting: **Settings → TaskNotes → 外観と操作 → チェックボックスの横に変換ボタンを表示** (the convert button next to checkboxes). Pressing that small icon replaces the line and creates a note in the wrong folder. While the setting is on, a red message appears at the top of the home view. It goes away when you turn the setting off and open the home view again.
 
@@ -78,8 +80,8 @@ Report problems in [Issues](https://github.com/kuma8088/polaris-planner-vault/is
 
 ## Tested on
 
-- Obsidian 1.16.2 on macOS 27 (Apple silicon) and on Windows 11 (ARM, running in Parallels Desktop on a Mac). The following changes in 0.2.0 were tested on macOS 27.2 (Apple silicon) with a separate sample vault: the setup questions, that updating from 0.1.2 does not change any notes by itself, the four ways to create today's note, typing and Japanese input conversion while the goal frame is shown, and turning four of the features on and off (including the goal frame). The rest was tested on the Linux app in Docker
-- Not tested: 0.2.0 on Windows, opening this vault with 0.2.0 on macOS, x64 (Intel or AMD) Windows PCs, using an AI assistant with this vault on Windows, regular Linux PCs, phones and tablets, and using two devices with sync
+- Obsidian 1.16.2 on macOS 27 (Apple silicon) and on Windows 11 (ARM, running in Parallels Desktop on a Mac). The following changes in 0.2.0 were tested on macOS 27.2 (Apple silicon) with a separate sample vault: the setup questions, that updating from 0.1.2 does not change any notes by itself, the four ways to create today's note, typing and Japanese input conversion while the goal frame is shown, and turning four of the features on and off (including the goal frame). The rest, and the changes in 0.2.1, were tested on the Linux app in Docker. On macOS 27.3.1 (Apple silicon), the parts changed in 0.2.1 also looked the same in a different vault
+- Not tested: 0.2.0 or later on Windows, opening this vault with 0.2.0 or later on macOS, x64 (Intel or AMD) Windows PCs, using an AI assistant with this vault on Windows, regular Linux PCs, phones and tablets, and using two devices with sync
 
 ## License
 
